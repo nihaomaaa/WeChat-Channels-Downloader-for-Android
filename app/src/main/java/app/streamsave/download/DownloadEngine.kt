@@ -62,7 +62,7 @@ class DownloadEngine(
             }
             currentCoroutineContext().ensureActive()
             val meta = library.inspect(file)
-            if (file.usableSpace < file.length() + 8 * 1024 * 1024) throw IOException("保存到相册需要额外空间，请清理后重试")
+            if (file.usableSpace < file.length() + 8 * 1024 * 1024) throw IOException("保存视频需要额外存储空间，请清理后重试")
             history.update(id) { it.copy(status = DownloadStatus.SAVING) }?.let(report)
             val uri = library.create(row.video.title, id, meta)
             pending = uri.toString()

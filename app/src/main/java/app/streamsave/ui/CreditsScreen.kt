@@ -5,71 +5,156 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Text
+import app.streamsave.ui.glass.GlassButtonStyle
+import app.streamsave.ui.glass.GlassIcon
+import app.streamsave.ui.glass.GlassText
+import app.streamsave.ui.glass.GlassTypography
+import app.streamsave.ui.glass.GroupedCard
+import app.streamsave.ui.glass.LiquidBadge
+import app.streamsave.ui.glass.LiquidButton
+import app.streamsave.ui.glass.LocalGlassPalette
 
-private data class Credit(val name: String, val repository: String, val role: String)
+private data class Credit(
+    val name: String,
+    val repository: String,
+    val license: String,
+    val role: String,
+)
+
 private val runtimeCredits = listOf(
-    Credit("Miuix", "compose-miuix-ui/miuix", "界面组件与主题 · Apache-2.0"),
-    Credit("AndroidLiquidGlass / Backdrop", "Kyant0/AndroidLiquidGlass", "液态玻璃渲染与改编导航组件 · Apache-2.0"),
-    Credit("Shapes", "Kyant0/Shapes", "平滑形状 · Apache-2.0"),
-    Credit("AndroidX / Jetpack Compose", "androidx/androidx", "Android 组件、Compose 与 Material 图标 · Apache-2.0"),
-    Credit("Kotlin", "JetBrains/kotlin", "语言与标准库 · Apache-2.0"),
-    Credit("kotlinx.coroutines", "Kotlin/kotlinx.coroutines", "协程 · Apache-2.0"),
-    Credit("OkHttp", "square/okhttp", "网络传输；测试使用 MockWebServer · Apache-2.0"),
-    Credit("Okio", "square/okio", "流式 I/O · Apache-2.0"),
-    Credit("Coil", "coil-kt/coil", "图片加载 · Apache-2.0"),
-    Credit("desugar_jdk_libs", "google/desugar_jdk_libs", "Java API 兼容 · Apache-2.0 / GPLv2 + Classpath Exception"),
+    Credit("AndroidLiquidGlass / Backdrop", "Kyant0/AndroidLiquidGlass", "Apache-2.0", "Android 原生 120fps Liquid Glass GPU 折射管线、底栏、开关与高光参考"),
+    Credit("Shapes", "Kyant0/Shapes", "Apache-2.0", "iOS 连续曲率超椭圆形状（Continuous Superellipse）"),
+    Credit("AndroidX / Jetpack Compose", "androidx/androidx", "Apache-2.0", "Android 组件、Compose 与矢量图标"),
+    Credit("Kotlin", "JetBrains/kotlin", "Apache-2.0", "语言与标准库"),
+    Credit("kotlinx.coroutines", "Kotlin/kotlinx.coroutines", "Apache-2.0", "协程与异步调度"),
+    Credit("OkHttp", "square/okhttp", "Apache-2.0", "网络传输；测试使用 MockWebServer"),
+    Credit("Okio", "square/okio", "Apache-2.0", "流式 I/O"),
+    Credit("Coil", "coil-kt/coil", "Apache-2.0", "异步封面图片加载"),
+    Credit("desugar_jdk_libs", "google/desugar_jdk_libs", "Apache-2.0", "Java API 兼容"),
 )
-private val toolingCredits = listOf(
-    Credit("Gradle", "gradle/gradle", "构建与 Wrapper · Apache-2.0"),
-    Credit("AndroidX Test", "android/android-test", "设备测试 · Apache-2.0"),
-    Credit("JUnit 4", "junit-team/junit4", "测试 · EPL-1.0"),
-    Credit("JSON-java", "stleary/JSON-java", "JVM 测试 · Public domain"),
-    Credit("Node.js", "nodejs/node", "1.2 归档服务运行环境；1.3 手机端不依赖 · MIT 等"),
-    Credit("Caddy", "caddyserver/caddy", "1.2 归档服务 HTTPS；1.3 手机端不依赖 · Apache-2.0"),
-    Credit("Cloudflare Workers SDK", "cloudflare/workers-sdk", "1.2 归档部署工具；1.3 手机端不依赖 · Apache-2.0 / MIT"),
-)
+
 private val referenceCredits = listOf(
-    Credit("wx_channels_download", "ltaoo/wx_channels_download", "视频号协议研究参考；未复制其服务器或解密器 · MIT + Commons Clause"),
-    Credit("InstallerX-Revived", "wxxsfxyzm/InstallerX-Revived", "视觉与交互参考；未复制其代码 · GPL-3.0"),
-    Credit("jsoup（1.1 历史依赖）", "jhy/jsoup", "旧版 HTML 解析；1.2 已移除 · MIT"),
+    Credit("liquid-glass", "bilalgursen/liquid-glass", "MIT", "核心液态玻璃动效规范与弹簧参数参考（GlassMenu 生长形变、GlassDialog 进退场、GlassLens、GlassActionButton、Switch 与 PULL）"),
+    Credit("wx_channels_download", "ltaoo/wx_channels_download", "MIT", "视频号协议研究参考；未复制其服务器或解密器"),
+    Credit("InstallerX-Revived", "wxxsfxyzm/InstallerX-Revived", "GPL-3.0", "早期视觉参考；未复制其代码"),
+)
+
+private val toolingCredits = listOf(
+    Credit("Gradle", "gradle/gradle", "Apache-2.0", "构建与 Wrapper"),
+    Credit("AndroidX Test", "android/android-test", "Apache-2.0", "设备自动化测试"),
+    Credit("JUnit 4", "junit-team/junit4", "EPL-1.0", "单元测试"),
+    Credit("JSON-java", "stleary/JSON-java", "Public Domain", "JVM 测试"),
 )
 
 @Composable
 fun CreditsScreen(back: () -> Unit) {
+    val palette = LocalGlassPalette.current
     val context = LocalContext.current
     BackHandler(onBack = back)
-    LazyColumn(Modifier.fillMaxSize().testTag("credits_list").statusBarsPadding().padding(horizontal = 24.dp),
-        contentPadding = PaddingValues(top = 26.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { SecondaryAction("返回设置", back) }
-        item { Text("开源项目与参考", fontSize = 27.sp, fontWeight = FontWeight.Bold) }
-        item { Caption("感谢以下项目及其维护者。点击项目查看 GitHub。各项目保留原作者与许可证；本应用作者标注不改变上游版权。") }
-        listOf("应用组件" to runtimeCredits, "构建、测试与历史工具" to toolingCredits, "研究与设计参考" to referenceCredits).forEach { (heading, entries) ->
-            item { Text(heading, Modifier.padding(top = 12.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("credits_list")
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            LiquidButton(
+                text = "返回设置",
+                onClick = back,
+                style = GlassButtonStyle.SECONDARY,
+                icon = Icons.Rounded.ArrowBackIosNew,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                minHeight = 42.dp,
+            )
+        }
+        item {
+            Column(
+                modifier = Modifier.padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GlassText("开源项目与参考", style = GlassTypography.title1, color = palette.onBackground)
+                Caption("感谢以下开源项目及其维护者。点击卡片可打开 GitHub 仓库，各项目保留原作者与原始许可证。")
+            }
+        }
+        listOf(
+            "交互与设计参考" to referenceCredits,
+            "运行时组件" to runtimeCredits,
+            "构建与测试工具" to toolingCredits,
+        ).forEach { (heading, entries) ->
+            item {
+                GlassText(
+                    text = heading,
+                    modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+                    style = GlassTypography.footnote,
+                    color = palette.onSurfaceSecondary,
+                )
+            }
             items(entries, key = { it.repository }) { item ->
-                Panel(Modifier.clickable {
-                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${item.repository}"))) }
-                    catch (_: ActivityNotFoundException) { Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show() }
-                    catch (_: SecurityException) { Toast.makeText(context, "系统暂不允许打开此链接", Toast.LENGTH_SHORT).show() }
-                }) {
-                    Text(item.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                GroupedCard(
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${item.repository}")))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+                        } catch (_: SecurityException) {
+                            Toast.makeText(context, "系统暂不允许打开此链接", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassText(
+                            text = item.name,
+                            modifier = Modifier.weight(1f),
+                            style = GlassTypography.headline,
+                            color = palette.onSurface,
+                        )
+                        LiquidBadge(text = item.license)
+                    }
                     Caption(item.role)
-                    Caption("github.com/${item.repository}")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassText("github.com/${item.repository}", style = GlassTypography.caption, color = palette.primary)
+                        GlassIcon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = palette.onSurfaceTertiary,
+                        )
+                    }
                 }
             }
         }
-        item { Caption("完整许可证随 APK 和源码一并提供。应用并非腾讯或微信官方产品。") }
     }
 }
-

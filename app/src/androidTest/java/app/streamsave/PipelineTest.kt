@@ -41,8 +41,8 @@ class PipelineTest {
             assertTrue(library.exists(completed.uri))
             val uri = Uri.parse(completed.uri)
             assertArrayEquals(expected, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
-            context.contentResolver.query(uri, arrayOf(MediaStore.Video.Media.IS_PENDING, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.RELATIVE_PATH), null, null, null)!!.use {
-                assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)); assertEquals("video/mp4", it.getString(1)); assertEquals("Movies/微信视频号下载/", it.getString(2))
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)!!.use {
+                assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)); assertEquals("video/mp4", it.getString(1)); assertEquals("Download/", it.getString(2))
             }
             MediaMetadataRetriever().use { retriever ->
                 retriever.setDataSource(context, uri)
@@ -81,6 +81,14 @@ class PipelineTest {
         val preferences = Preferences(context)
         assertFalse(raw.contains("cookie"))
         assertEquals(2, preferences.state.value.theme)
+        assertEquals(DownloadDirectory.DEFAULT_LABEL, preferences.state.value.downloadDirLabel)
+        preferences.downloadDirectory("content://com.android.externalstorage.documents/tree/primary%3AMovies%2FMyVideos", "Movies/MyVideos")
+        assertTrue(preferences.state.value.hasCustomDownloadDir)
+        assertEquals("Movies/MyVideos", preferences.state.value.downloadDirLabel)
+        assertEquals("MyVideos", preferences.state.value.downloadShortLabel)
+        preferences.resetDownloadDirectory()
+        assertFalse(preferences.state.value.hasCustomDownloadDir)
+        assertEquals(DownloadDirectory.DEFAULT_LABEL, preferences.state.value.downloadDirLabel)
         preferences.theme(0)
     }
     @Test fun privateServiceTokenIsEncryptedAndEndpointIsStrict() {

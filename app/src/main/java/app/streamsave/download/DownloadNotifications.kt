@@ -11,16 +11,20 @@ import app.streamsave.R
 import app.streamsave.data.DownloadStatus
 import app.streamsave.data.HistoryEntry
 
-class DownloadNotifications(private val context: Context) {
+class DownloadNotifications(
+    private val context: Context,
+    private val saveDirNameProvider: () -> String = { DownloadDirectory.DEFAULT_SHORT_LABEL },
+) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     init { manager.createNotificationChannel(NotificationChannel("downloads", "视频下载", NotificationManager.IMPORTANCE_LOW)) }
     fun build(id: Long, row: HistoryEntry? = null): Notification {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val cancel = PendingIntent.getBroadcast(context, id.toInt(), Intent(context, CancelReceiver::class.java).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val active = row?.active != false
+        val targetDir = saveDirNameProvider().ifBlank { DownloadDirectory.DEFAULT_SHORT_LABEL }
         val text = when (row?.status) {
-            DownloadStatus.COMPLETE -> "已保存到相册 · Movies/微信视频号下载"
-            DownloadStatus.SAVING -> "正在保存到系统相册"
+            DownloadStatus.COMPLETE -> "已保存到 $targetDir 目录"
+            DownloadStatus.SAVING -> "正在保存到 $targetDir 目录"
             DownloadStatus.FAILED -> row.error
             DownloadStatus.CANCELLED -> "下载已取消"
             DownloadStatus.PAUSED -> "下载已暂停"

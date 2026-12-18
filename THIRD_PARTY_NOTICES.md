@@ -4,9 +4,10 @@ The application's own source is MIT licensed. Dependencies retain their own lice
 
 | Component | License | Source |
 | --- | --- | --- |
-| Miuix 0.8.8 | Apache-2.0 | https://github.com/compose-miuix-ui/miuix/tree/v0.8.8 |
-| Backdrop 1.0.6 / adapted liquid navigation components | Apache-2.0, Copyright Kyant | https://github.com/Kyant0/AndroidLiquidGlass/tree/1.0.6 |
+| Backdrop 1.0.6 | Apache-2.0, Copyright Kyant | https://github.com/Kyant0/AndroidLiquidGlass/tree/1.0.6 |
 | Shapes 1.2.0 | Apache-2.0 | https://github.com/Kyant0/Shapes |
+| liquid-glass (optical reference) | MIT, Copyright Bilal Abdullah Gürşen | https://github.com/bilalgursen/liquid-glass |
+| Miuix 0.8.8 (historical; removed in 2.0.0) | Apache-2.0 | https://github.com/compose-miuix-ui/miuix/tree/v0.8.8 |
 | jsoup 1.23.2 (historical 1.1 only; removed from 1.2) | MIT | https://github.com/jhy/jsoup/tree/jsoup-1.23.2 |
 | desugar_jdk_libs 2.1.5 | Apache-2.0 / GPLv2 with Classpath Exception (OpenJDK-derived portions) | https://github.com/google/desugar_jdk_libs |
 | AndroidX / Jetpack Compose / Material icons | Apache-2.0 | https://android.googlesource.com/platform/frameworks/support/ |

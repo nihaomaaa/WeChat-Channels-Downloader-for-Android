@@ -1,49 +1,73 @@
 package app.streamsave.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.streamsave.data.DownloadStatus
 import app.streamsave.data.HistoryEntry
-import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import app.streamsave.ui.glass.GlassButtonStyle
+import app.streamsave.ui.glass.GlassText
+import app.streamsave.ui.glass.GlassTypography
+import app.streamsave.ui.glass.GroupedCard
+import app.streamsave.ui.glass.LiquidButton
+import app.streamsave.ui.glass.LiquidProgressBar
+import app.streamsave.ui.glass.LocalGlassPalette
 import java.util.Locale
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MiuixTheme.colorScheme.surface)
-        .padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+    GroupedCard(modifier = modifier, content = content)
 }
+
 @Composable
 fun PrimaryAction(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick, modifier = Modifier.fillMaxWidth().shadow(if (enabled) 12.dp else 0.dp, RoundedCornerShape(50), ambientColor = Color(0x220066CC), spotColor = Color(0x330066CC)), enabled = enabled, cornerRadius = 50.dp,
-        minHeight = 56.dp, colors = ButtonDefaults.buttonColorsPrimary()) {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    }
+    LiquidButton(
+        text = text,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        style = GlassButtonStyle.PRIMARY,
+        enabled = enabled,
+        minHeight = 50.dp,
+    )
 }
+
 @Composable
 fun SecondaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(onClick, modifier = modifier.shadow(if (enabled) 3.dp else 0.dp, RoundedCornerShape(50), ambientColor = Color(0x12000000), spotColor = Color(0x18000000)), enabled = enabled, cornerRadius = 50.dp, minHeight = 48.dp,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 11.dp)) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+    LiquidButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        style = GlassButtonStyle.SECONDARY,
+        enabled = enabled,
+        minHeight = 46.dp,
+    )
 }
+
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 14.sp, lineHeight = 22.sp)
+    GlassText(
+        text = text,
+        modifier = modifier,
+        style = GlassTypography.footnote,
+        color = LocalGlassPalette.current.onSurfaceSecondary,
+    )
 }
+
 fun sizeText(bytes: Long): String = when {
     bytes < 0 -> "大小未知"
     bytes >= 1024L * 1024 * 1024 -> String.format(Locale.CHINA, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
     bytes >= 1024 * 1024 -> String.format(Locale.CHINA, "%.1f MB", bytes / (1024.0 * 1024))
     else -> "${bytes / 1024} KB"
 }
+
 fun statusText(row: HistoryEntry) = when (row.status) {
     DownloadStatus.QUEUED -> "等待网络 · 准备下载"
     DownloadStatus.DOWNLOADING -> if (row.total > 0) "下载中 · ${row.bytes * 100 / row.total}%" else "下载中 · ${sizeText(row.bytes)}"
@@ -53,18 +77,57 @@ fun statusText(row: HistoryEntry) = when (row.status) {
     DownloadStatus.FAILED -> "下载未完成"
     DownloadStatus.CANCELLED -> "已取消"
 }
+
 @Composable
 fun TransferProgress(row: HistoryEntry, cancel: () -> Unit) {
+    val palette = LocalGlassPalette.current
+    val statusColor = when (row.status) {
+        DownloadStatus.COMPLETE -> palette.success
+        DownloadStatus.FAILED -> palette.destructive
+        DownloadStatus.DOWNLOADING, DownloadStatus.SAVING, DownloadStatus.QUEUED -> palette.primary
+        else -> palette.onSurfaceSecondary
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(statusText(row), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            if (row.total > 0) Caption("${sizeText(row.bytes)} / ${sizeText(row.total)}")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassText(
+                text = statusText(row),
+                style = GlassTypography.subheadlineMedium,
+                color = statusColor,
+            )
+            if (row.total > 0) {
+                GlassText(
+                    text = "${sizeText(row.bytes)} / ${sizeText(row.total)}",
+                    style = GlassTypography.caption,
+                    color = palette.onSurfaceSecondary,
+                )
+            }
         }
         if (row.active) {
-            if (row.total > 0 && row.status == DownloadStatus.DOWNLOADING) LinearProgressIndicator(progress = (row.bytes.toFloat() / row.total).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            SecondaryAction("取消下载", cancel)
+            val fraction = if (row.total > 0 && row.status == DownloadStatus.DOWNLOADING) {
+                (row.bytes.toFloat() / row.total).coerceIn(0f, 1f)
+            } else {
+                null
+            }
+            LiquidProgressBar(progress = fraction)
+            LiquidButton(
+                text = "取消下载",
+                onClick = cancel,
+                modifier = Modifier.fillMaxWidth(),
+                style = GlassButtonStyle.SECONDARY,
+                icon = Icons.Rounded.Close,
+                minHeight = 42.dp,
+            )
         }
-        if (row.error.isNotBlank()) Caption(row.error)
+        if (row.error.isNotBlank()) {
+            GlassText(
+                text = row.error,
+                style = GlassTypography.footnote,
+                color = palette.destructive,
+            )
+        }
     }
 }

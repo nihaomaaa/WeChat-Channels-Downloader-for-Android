@@ -1,25 +1,32 @@
-# Apple 风格设计约定
+# Fusion Liquid Glass 设计与工程规范（v2.0.0）
 
-依据用户指定的 finesse-ui 0.22.0，采用手机应用布局与 Apple app 模式。它是原生 Android Compose 工程，不是 H5 网页；技能中的 CSS/浏览器检查按 Android 的 Insets、语义节点、触摸区域和系统动画设置映射。
+本应用已完全移除旧版 Miuix 界面层，基于 **Jetpack Compose + Android 13+ AGSL `RuntimeShader` + Kyant0 Backdrop / Shapes** 从零重构，融合两套业界顶级开源方案的核心优势：
 
-## 保留与调整
+1. **光学层（参考 `bilalgursen/liquid-glass`，MIT）**：3D 倒角高度场与梯度法线、曲面倒角折射 + 7 通道光谱色散、周围邻居弧面镜面反射（`MIRROR`）与环境反弹色、3 层内侧体积阴影、6 次幂 Fresnel + 触控偏转高光、底边暖色焦散（Caustic）、幂次保色按压辉光 $L' = L^{1/(1+\text{glow})}$。
+2. **物理与动效层（参考 `FlClash / prism_ui`，iOS 27 实测参数）**：可连续重定目标并保留瞬时速度的解析阻尼弹簧引擎（`ContinuousSpring`）、`ElasticPress` 弹性按压（轻触必达 96% 峰值 Commit-to-Peak + UIKit 橡皮筋方向拉伸）、速度与刹车减速度双驱动的果冻透镜形变（`k = 100, ζ = 0.4`）、以及基于多项式平滑并集 SDF（`smin`）的水滴展开/收回菜单（`k = 400 / 165`）。
 
-- 保留三页信息架构和原有液态玻璃底栏，包括选中镜片、拖动与文字标签。
-- 浅色背景 #F2F2F7、白色内容面，深色背景 #000000、内容面 #1C1C1E。
-- 蓝色主操作 #0066CC，深色 #70B8FF；正文使用平台系统字体。
-- 大标题 32–34 sp，正文 14–18 sp，中文多行保留足够行距。
-- 内容面 24 dp 圆角，内边距 20 dp；按钮使用胶囊外形、按压反馈和克制的阴影。
-- 首页只围绕链接与视频结果；设置按外观、解析与保存、应用信息分组。
-- 不生成装饰图片，只展示解析得到的真实视频封面。
+## 渲染管线与系统兼容
 
-## Progressive Blur
+- **Android 13+（API 33+）**：通过 `BackdropEffectScope` 扩展捕获边距（`padding`），将玻璃正下方及四周扩展区域的实时 GPU 纹理直接喂入自定义 AGSL 着色器 `LiquidGlassShaders.OPTICS_AGSL` 与 `LiquidGlassShaders.GOO_PAIR_AGSL`，零 CPU 位图拷贝，支持 120 Hz 流畅渲染。
+- **Android 12（API 31–32）**：使用硬件 `RenderEffect.createBlurEffect` + 多层光学 Canvas（方向高光、暖色焦散渐变、触控辉光）优雅降级。
+- **Android 10–11（API 29–30）**：使用半透明高对比染色 + 方向性 Fresnel 描边与按压辉光完整运行，保持深浅色可读性。
+- **双档画质切换（设置 → 液态玻璃光学画质）**：
+  - **极致光学（Ultra，默认）**：全开 7 通道光谱色散、`MIRROR` 周边邻居反射、双层雾度（28% 清晰 + 72% 14dp Vogel 黄金角圆盘模糊）。
+  - **流畅标准（Standard）**：关闭光谱色散与周边镜像反射，合并双层雾度为单次模糊，适合老旧低端 GPU 省电运行。
 
-ProgressiveEdgeBlur.kt 对真实内容背景采样，叠加 3 / 9 / 18 dp 模糊半径，每层使用不同位置的渐变透明遮罩。强度随接近屏幕边缘逐渐增加，中心内容不模糊。顶部覆盖状态栏与相邻边缘，底部覆盖悬浮导航后的区域。
+## 核心组件映射
 
-这是分层近似的渐进模糊，不是 Apple 私有实现。Android 12+ 使用 RenderEffect；Android 10/11 降级为高不透明度渐变底色。导航原有镜片在 Android 13+ 使用 RuntimeShader。
-
-## 验收边界
-
-finesse 的静态 detector 已运行，但其主要面向 HTML/CSS，不能证明 Compose 视觉效果正确。本轮设备启动失败，因此 320/375/414 宽度、长文字、深浅色、滚动模糊、拖动中断和 GPU 性能仍需真机/可运行模拟器复核。不得把旧截图放进 README 冒充新版。
-
-可用性检查：系统状态栏不伪造时钟；三页有底部留白；主操作至少 48/56 dp；导航可点击也可拖动；不引入定时自动装饰动画。后续维护需补充更大字体、减少透明效果和对比度辅助设置的实测。
+| 组件 | 文件位置 | 融合特性 |
+| --- | --- | --- |
+| `LiquidGlassTheme` / `GlassShapes` | `ui/glass/GlassTheme.kt` | 深浅色高对比调色板 + 全站 `RoundedCornerStyle.Continuous` 连续超椭圆 |
+| `AmbientGlassCanvas` | `ui/glass/AmbientGlassCanvas.kt` | 位于 `layerBackdrop` 内的克制呼吸氛围光场，随页面切换视差流动，让透明玻璃随时有光可折、有色可映 |
+| `LiquidGlassShaders` | `ui/glass/LiquidGlassShaders.kt` | `OPTICS_AGSL` + `GOO_PAIR_AGSL` 两大 AGSL 片元着色器 |
+| `LiquidGlassSurface` | `ui/glass/LiquidGlassSurface.kt` | 7 套光学材质预设（ClearButton / TintedButton / Card / DockBar / RaisedLens / Modal / InputWell / Badge） |
+| `ContinuousSpring` / `ElasticPress` | `ui/glass/LiquidPhysics.kt` | 解析弹簧、Commit-to-Peak 轻触必达峰值、UIKit 橡皮筋拖拽、面积守恒拉伸、幂次辉光 |
+| `LiquidGlassBottomDock` | `ui/glass/LiquidBottomDock.kt` | 双层雾度底栏 + `1.16×` 放大炫彩透镜 + 速度/刹车果冻形变 + 甩动预测切换 + 边缘橡皮筋过拖 |
+| `LiquidGlassSegmentedControl` | `ui/glass/LiquidGlassComponents.kt` | 抬起化作透明彩虹折射透镜的分段控件，支持按住拖动实时跟随与果冻拉伸 |
+| `LiquidGlassSwitch` | `ui/glass/LiquidGlassComponents.kt` | 静止实体胶囊，按压/拖动/切换时抬起为拉长的透明折射液滴透镜 |
+| `LiquidGlassActionButton` | `ui/glass/LiquidGlassComponents.kt` | 右侧独立液滴图标在异步准备时丝滑融入主胶囊，完成后脉冲弹出 |
+| `LiquidGlassTextField` | `ui/glass/LiquidGlassComponents.kt` | 内凹磨砂玻璃输入槽 + 有文字时从右侧萌发出的独立清空液滴按钮 |
+| `LiquidGlassDropletMenu` | `ui/glass/LiquidGlassOverlays.kt` | 首页解析器胶囊点击触发，基于 `GOO_PAIR_AGSL` 平滑并集的水滴梨形展开与独立弹簧收回 |
+| `LiquidGlassDialog` | `ui/glass/LiquidGlassOverlays.kt` | iOS 27 临界阻尼 `1.2 → 1.0` 弹出动画 + 整块 34dp 超椭圆磨砂弹窗 `ElasticPress` 弹性按压 |

@@ -1,11 +1,13 @@
 package app.streamsave.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.streamsave.StreamSaveApp
 import app.streamsave.data.HistoryEntry
+import app.streamsave.download.DownloadDirectory
 import app.streamsave.parser.ShareLink
 import app.streamsave.parser.VideoInfo
 import kotlinx.coroutines.CancellationException
@@ -24,6 +26,8 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     val history = graph.history.entries
     val settings = graph.preferences.state
     val resolverState = graph.resolver.state
+    private val onboardingVisible = MutableStateFlow(!graph.preferences.state.value.onboardingDone)
+    val showOnboarding = onboardingVisible.asStateFlow()
     private var availabilityCheck: Job? = null
     val page = saved.getStateFlow("page", 0)
     private var parsing: Job? = null
@@ -49,6 +53,28 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         if (ShareLink.extract(mutable.value.text) != null) parse()
     }
     fun navigate(index: Int) { saved["page"] = index }
+    fun openOnboarding() { onboardingVisible.value = true }
+    fun dismissOnboarding() {
+        graph.preferences.onboardingDone(true)
+        onboardingVisible.value = false
+    }
+    fun setCustomDownloadDirectory(treeUri: Uri): String {
+        val ctx = getApplication<Application>()
+        val previous = graph.preferences.state.value.downloadTreeUri
+        DownloadDirectory.takePersistablePermission(ctx, treeUri)
+        if (previous.isNotBlank() && previous != treeUri.toString()) {
+            DownloadDirectory.releasePersistablePermission(ctx, previous)
+        }
+        val label = DownloadDirectory.formatDisplayLabel(ctx, treeUri)
+        graph.preferences.downloadDirectory(treeUri.toString(), label)
+        return label
+    }
+    fun resetDownloadDirectory() {
+        val ctx = getApplication<Application>()
+        val previous = graph.preferences.state.value.downloadTreeUri
+        if (previous.isNotBlank()) DownloadDirectory.releasePersistablePermission(ctx, previous)
+        graph.preferences.resetDownloadDirectory()
+    }
     fun loginReturned() {
         parsing?.cancel(); generation++
         mutable.value = mutable.value.copy(loading = false, loginRequired = false)

@@ -34,8 +34,8 @@ class AppGraph(context: Context) {
         LocalTencentResolver(client, { null }))
     val resolver = app.streamsave.parser.ResolverRouter(preferences.state.value.resolver, websiteResolver, localResolver,
         app.streamsave.parser.WebsiteProbe(client)::check)
-    val library = MediaLibrary(context)
-    val notifications = DownloadNotifications(context)
+    val library = MediaLibrary(context) { preferences.state.value.downloadTreeUri }
+    val notifications = DownloadNotifications(context) { preferences.state.value.downloadShortLabel }
     val engine = DownloadEngine(context, history, resolver, HttpTransfer(client), library)
     val scheduler = TransferScheduler(context, history, notifications)
 }
