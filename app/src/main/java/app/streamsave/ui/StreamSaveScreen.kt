@@ -1,6 +1,9 @@
 package app.streamsave.ui
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
@@ -25,19 +28,27 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.streamsave.BuildConfig
 import app.streamsave.parser.ResolverProvider
+import app.streamsave.ui.glass.GlassButtonStyle
 import app.streamsave.ui.glass.GlassOverlayHostState
+import app.streamsave.ui.glass.LiquidAlertDialog
+import app.streamsave.ui.glass.LiquidButton
 import app.streamsave.ui.glass.LiquidGlassEasings
 import app.streamsave.ui.glass.LiquidGlassTheme
 import app.streamsave.ui.glass.LiquidOnboardingOverlay
@@ -62,6 +73,18 @@ fun StreamSaveScreen(
     val tencentSession by model.graph.tencentSession.state.collectAsStateWithLifecycle()
     val resolverState by model.resolverState.collectAsStateWithLifecycle()
     val showOnboarding by model.showOnboarding.collectAsStateWithLifecycle()
+    val updateState by model.updateState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    fun openExternalUrl(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(context, "未安装浏览器", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, "系统暂不允许打开链接", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val dark = settings.theme == 2 || (settings.theme == 0 && isSystemInDarkTheme())
 
@@ -116,23 +139,35 @@ fun StreamSaveScreen(
                     label = "page_switch",
                 ) { currentPage ->
                     when (currentPage) {
-                        0 -> HomeScreen(
-                            state = home,
-                            transfer = history.firstOrNull { it.video.sourceUrl == home.video?.sourceUrl },
-                            edit = model::edit,
-                            paste = { paste(false) },
-                            parse = model::parse,
-                            download = download,
-                            cancel = { row -> model.cancel(row) },
-                            sessionSaved = tencentSession.enabled,
-                            login = login,
-                            resolver = resolverState,
-                            selectResolver = model::selectResolver,
-                            checkWebsite = { model.checkWebsite(force = true) },
-                            saveDirShortLabel = settings.downloadShortLabel,
-                            saveDirLabel = settings.downloadDirLabel,
-                            hasCustomSaveDir = settings.hasCustomDownloadDir,
-                        )
+                        0 -> {
+                            val activeOption = home.activeOption
+                            val activeTransfer = history.firstOrNull { row ->
+                                row.video.sourceUrl == home.video?.sourceUrl &&
+                                    (activeOption == null || (row.video.mediaKind == activeOption.kind && row.video.qualityLabel == activeOption.label))
+                            } ?: history.firstOrNull { it.active && it.video.sourceUrl == home.video?.sourceUrl }
+                            HomeScreen(
+                                state = home,
+                                transfer = activeTransfer,
+                                edit = model::edit,
+                                paste = { paste(false) },
+                                parse = model::parse,
+                                download = download,
+                                cancel = { row -> model.cancel(row) },
+                                selectMediaKind = model::selectMediaKind,
+                                selectVideoOption = model::selectVideoOption,
+                                saveCover = {
+                                    model.saveCover { msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                sessionSaved = tencentSession.enabled,
+                                login = login,
+                                resolver = resolverState,
+                                selectResolver = model::selectResolver,
+                                checkWebsite = { model.checkWebsite(force = true) },
+                                saveDirShortLabel = settings.downloadShortLabel,
+                            )
+                        }
                         1 -> HistoryScreen(history, model)
                         else -> SettingsScreen(
                             settings = settings,
@@ -140,6 +175,7 @@ fun StreamSaveScreen(
                             login = login,
                             pickDirectory = pickDirectory,
                             openOnboarding = model::openOnboarding,
+                            updateState = updateState,
                         )
                     }
                 }
@@ -180,7 +216,55 @@ fun StreamSaveScreen(
             // 4. Persistent Root Overlay Host (morphing GlassMenu + GlassDialog with full exit animations)
             LiquidOverlayHost(overlayHost)
 
-            // 5. Liquid Glass 3-step Onboarding Guide (first launch + re-openable from Settings)
+            // 5. Liquid Glass Update Available Dialog (China-accelerated mirror primary + GitHub original fallback)
+            val release = updateState.available
+            if (updateState.showDialog && release != null) {
+                val summary = buildString {
+                    append("当前版本 ${BuildConfig.VERSION_NAME} → 最新版本 ${release.versionTag}")
+                    if (release.changelog.isNotBlank()) {
+                        append("\n\n")
+                        append(release.changelog.take(320))
+                        if (release.changelog.length > 320) append("…")
+                    }
+                }
+                LiquidAlertDialog(
+                    onDismissRequest = model::dismissUpdateDialog,
+                    title = "发现新版本 ${release.versionTag}",
+                    message = summary,
+                ) {
+                    LiquidButton(
+                        text = "国内加速下载（推荐）",
+                        onClick = {
+                            model.dismissUpdateDialog()
+                            openExternalUrl(release.acceleratedDownloadUrl)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = GlassButtonStyle.PRIMARY,
+                        icon = Icons.Rounded.Download,
+                        minHeight = 48.dp,
+                    )
+                    LiquidButton(
+                        text = "GitHub 原链下载",
+                        onClick = {
+                            model.dismissUpdateDialog()
+                            openExternalUrl(release.directDownloadUrl)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = GlassButtonStyle.SECONDARY,
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        minHeight = 46.dp,
+                    )
+                    LiquidButton(
+                        text = "稍后再说",
+                        onClick = model::dismissUpdateDialog,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = GlassButtonStyle.SECONDARY,
+                        minHeight = 44.dp,
+                    )
+                }
+            }
+
+            // 6. Liquid Glass 3-step Onboarding Guide (first launch + re-openable from Settings)
             LiquidOnboardingOverlay(
                 visible = showOnboarding,
                 settings = settings,

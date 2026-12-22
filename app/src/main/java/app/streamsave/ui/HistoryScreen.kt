@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.streamsave.data.DownloadStatus
 import app.streamsave.data.HistoryEntry
+import app.streamsave.parser.MediaKind
 import app.streamsave.ui.glass.GlassButtonStyle
 import app.streamsave.ui.glass.GlassIconBadge
 import app.streamsave.ui.glass.GlassShapes
@@ -77,15 +78,17 @@ fun HistoryScreen(rows: List<HistoryEntry>, model: MainViewModel) {
                 return@launch
             }
             val uri = Uri.parse(row.uri)
+            val mime = if (row.video.mediaKind == MediaKind.AUDIO) "audio/mp4" else "video/mp4"
+            val label = if (row.video.mediaKind == MediaKind.AUDIO) "音频" else "视频"
             val intent = if (share) {
-                Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
+                Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
             } else {
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
             }
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            intent.clipData = ClipData.newRawUri("视频", uri)
+            intent.clipData = ClipData.newRawUri(label, uri)
             try {
-                context.startActivity(if (share) Intent.createChooser(intent, "分享视频") else intent)
+                context.startActivity(if (share) Intent.createChooser(intent, "分享$label") else intent)
             } catch (_: android.content.ActivityNotFoundException) {
                 message("未找到支持此操作的应用")
             } catch (_: SecurityException) {
@@ -94,7 +97,14 @@ fun HistoryScreen(rows: List<HistoryEntry>, model: MainViewModel) {
         }
     }
 
-    val savedCount = rows.count { it.status == DownloadStatus.COMPLETE }
+    val savedVideos = rows.count { it.status == DownloadStatus.COMPLETE && it.video.mediaKind == MediaKind.VIDEO }
+    val savedAudios = rows.count { it.status == DownloadStatus.COMPLETE && it.video.mediaKind == MediaKind.AUDIO }
+    val savedSummary = when {
+        rows.isEmpty() -> ""
+        savedVideos > 0 && savedAudios > 0 -> "已保存 $savedVideos 个视频 · $savedAudios 个音频"
+        savedAudios > 0 -> "已保存 $savedAudios 个音频"
+        else -> "已保存 $savedVideos 个视频"
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -110,11 +120,13 @@ fun HistoryScreen(rows: List<HistoryEntry>, model: MainViewModel) {
                     style = GlassTypography.largeTitle,
                     color = palette.onBackground,
                 )
-                GlassText(
-                    text = if (rows.isEmpty()) "保存过的视频会显示在这里" else "本机已保存 $savedCount 个视频",
-                    style = GlassTypography.subheadline,
-                    color = palette.onSurfaceSecondary,
-                )
+                if (savedSummary.isNotBlank()) {
+                    GlassText(
+                        text = savedSummary,
+                        style = GlassTypography.subheadline,
+                        color = palette.onSurfaceSecondary,
+                    )
+                }
             }
         }
 
@@ -140,11 +152,6 @@ fun HistoryScreen(rows: List<HistoryEntry>, model: MainViewModel) {
                             text = "还没有下载记录",
                             style = GlassTypography.title2,
                             color = palette.onSurface,
-                        )
-                        GlassText(
-                            text = "前往首页粘贴或转发第一条视频号链接",
-                            style = GlassTypography.subheadline,
-                            color = palette.onSurfaceSecondary,
                         )
                         LiquidButton(
                             text = "去首页",
@@ -187,8 +194,13 @@ fun HistoryScreen(rows: List<HistoryEntry>, model: MainViewModel) {
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val tagPrefix = when {
+                            row.video.mediaKind == MediaKind.AUDIO -> "纯音频 M4A · "
+                            row.video.qualityLabel.isNotBlank() -> "${row.video.qualityLabel} · "
+                            else -> ""
+                        }
                         GlassText(
-                            text = SimpleDateFormat("MM月dd日 HH:mm", Locale.CHINA).format(Date(row.created)) +
+                            text = tagPrefix + SimpleDateFormat("MM月dd日 HH:mm", Locale.CHINA).format(Date(row.created)) +
                                 " · " + sizeText(row.bytes),
                             style = GlassTypography.caption,
                             color = palette.onSurfaceSecondary,

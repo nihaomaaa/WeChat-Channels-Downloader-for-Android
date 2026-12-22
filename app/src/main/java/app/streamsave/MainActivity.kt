@@ -42,7 +42,11 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) handle(intent)
     }
-    override fun onStart() { super.onStart(); model.checkWebsite() }
+    override fun onStart() {
+        super.onStart()
+        model.checkWebsite()
+        model.autoCheckForUpdateIfEnabled()
+    }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
     private fun handle(intent: Intent) {
         when (intent.action) {

@@ -92,13 +92,12 @@ fun CreditsScreen(back: () -> Unit) {
             )
         }
         item {
-            Column(
+            GlassText(
+                text = "开源项目与参考",
                 modifier = Modifier.padding(top = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                GlassText("开源项目与参考", style = GlassTypography.title1, color = palette.onBackground)
-                Caption("感谢以下开源项目及其维护者。点击卡片可打开 GitHub 仓库，各项目保留原作者与原始许可证。")
-            }
+                style = GlassTypography.title1,
+                color = palette.onBackground,
+            )
         }
         listOf(
             "交互与设计参考" to referenceCredits,

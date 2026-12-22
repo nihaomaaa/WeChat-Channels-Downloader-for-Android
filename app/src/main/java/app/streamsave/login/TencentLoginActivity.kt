@@ -177,10 +177,6 @@ class TencentLoginActivity : ComponentActivity() {
                             GlassText(host, style = GlassTypography.caption, color = palette.onSurfaceSecondary)
                         }
                     }
-                    Caption(
-                        "在下方官方页面登录。无需复制 Cookie，登录信息仅留在本机。",
-                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
                     // Fixed-size WebView container: NEVER resize WebView with animated siblings above it!
                     // Loading progress & waiting veil sit as overlays inside this Box so Chromium surface stays rock-solid.
                     Box(Modifier.weight(1f).fillMaxWidth()) {

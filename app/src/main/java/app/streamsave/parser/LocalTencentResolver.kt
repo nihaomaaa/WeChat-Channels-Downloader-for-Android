@@ -39,15 +39,24 @@ class LocalTencentResolver(
             }
             val session = credentials()
             val scope = session?.let {
-                MessageDigest.getInstance("SHA-256").digest((it.revision.toString()+it.cookie).toByteArray())
+                "v2-" + MessageDigest.getInstance("SHA-256").digest((it.revision.toString()+it.cookie).toByteArray())
                     .joinToString("") { value -> "%02x".format(value) }
-            } ?: "anonymous-v1"
+            } ?: "anonymous-v2"
             cache.useScope(scope)
             cache.get(link)?.let { return@withLock it }
             val shortUri = link.toHttpUrl().pathSegments.last { it.isNotBlank() }
-            val preview = ChannelsResolver.parseFeed(post(FEED,
-                JSONObject().put("baseReq", JSONObject().put("generalToken", "")).put("shortUri", shortUri)), link)
-            if (preview.downloadable) { cache.put(preview); return@withLock preview }
+            val previewJson = post(FEED,
+                JSONObject().put("baseReq", JSONObject().put("generalToken", "")).put("shortUri", shortUri))
+            val preview = ChannelsResolver.parseFeed(previewJson, link)
+            if (preview.downloadable) {
+                val enriched = TencentStreamSpecs.enrich(
+                    video = preview,
+                    client = client,
+                    explicitCandidates = ChannelsResolver.extractFeedCandidates(previewJson),
+                )
+                cache.put(enriched)
+                return@withLock enriched
+            }
             if (session == null || session.cookie.isBlank()) return@withLock preview.copy(
                 notice = "已找到视频，但腾讯尚未提供下载地址。请先在 App 内登录腾讯元宝，无需复制 Cookie。", needsLogin = true)
 
@@ -64,9 +73,15 @@ class LocalTencentResolver(
             val eid = playable.queryParameter("eid").orEmpty()
             if (token.isBlank() || eid.isBlank()) throw ResolveException("腾讯播放链接格式已变化，需要更新内置解析器")
             // Do not pass the Yuanbao session to Channels or the video CDN.
-            val result = ChannelsResolver.parseFeed(post(FEED,
-                JSONObject().put("baseReq", JSONObject().put("generalToken", token)).put("exportId", eid), referer = playable.toString()), link)
-            if (!result.downloadable) throw ResolveException("腾讯返回了视频信息，但没有提供可下载的视频地址")
+            val feedJson = post(FEED,
+                JSONObject().put("baseReq", JSONObject().put("generalToken", token)).put("exportId", eid), referer = playable.toString())
+            val rawResult = ChannelsResolver.parseFeed(feedJson, link)
+            if (!rawResult.downloadable) throw ResolveException("腾讯返回了视频信息，但没有提供可下载的视频地址")
+            val result = TencentStreamSpecs.enrich(
+                video = rawResult,
+                client = client,
+                explicitCandidates = ChannelsResolver.extractFeedCandidates(feedJson),
+            )
             accepted(session.revision)
             cache.put(result)
             result

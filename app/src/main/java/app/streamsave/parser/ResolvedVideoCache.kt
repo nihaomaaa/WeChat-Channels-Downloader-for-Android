@@ -37,9 +37,23 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
         if (file == null) return
         val values = JSONArray()
         entries.values.forEach { entry ->
-            values.put(JSONObject().put("time", entry.time).put("source", entry.video.sourceUrl)
-                .put("title", entry.video.title).put("author", entry.video.author)
-                .put("prefix", entry.video.prefixId).put("cover", entry.video.coverUrl).put("video", entry.video.videoUrl))
+            val obj = JSONObject()
+                .put("time", entry.time)
+                .put("source", entry.video.sourceUrl)
+                .put("title", entry.video.title)
+                .put("author", entry.video.author)
+                .put("prefix", entry.video.prefixId)
+                .put("cover", entry.video.coverUrl)
+                .put("video", entry.video.videoUrl)
+                .put("notice", entry.video.notice)
+                .put("qualityLabel", entry.video.qualityLabel)
+            if (entry.video.options.isNotEmpty()) {
+                val opts = JSONArray()
+                entry.video.options.forEach { opts.put(it.toJson()) }
+                obj.put("options", opts)
+            }
+            entry.video.audioOption?.let { obj.put("audioOption", it.toJson()) }
+            values.put(obj)
         }
         try {
             file.parentFile?.mkdirs()
@@ -48,7 +62,6 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
             Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (_: IOException) {
             // Optional cache: a full disk must not turn a successful online parse into a failure.
-            // No media URL or service response is logged.
         }
     }
 
@@ -65,8 +78,25 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
                 val time = entry.optLong("time")
                 if (now() - time !in 0 until TTL) continue
                 val source = ShareLink.extract(entry.optString("source")) ?: continue
-                val video = VideoInfo(source, entry.optString("title"), entry.optString("author"),
-                    entry.optString("cover"), entry.optString("video"), prefixId = entry.optString("prefix"))
+                val opts = ArrayList<VideoOption>()
+                entry.optJSONArray("options")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.toOption()?.let(opts::add)
+                    }
+                }
+                val audioOpt = entry.optJSONObject("audioOption")?.toOption()
+                val video = VideoInfo(
+                    sourceUrl = source,
+                    title = entry.optString("title"),
+                    author = entry.optString("author"),
+                    coverUrl = entry.optString("cover"),
+                    videoUrl = entry.optString("video"),
+                    notice = entry.optString("notice"),
+                    prefixId = entry.optString("prefix"),
+                    options = opts,
+                    audioOption = audioOpt,
+                    qualityLabel = entry.optString("qualityLabel"),
+                )
                 if (video.downloadable) entries[source] = Entry(time, video)
             }
         } catch (_: IOException) {
@@ -76,6 +106,29 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
         }
     }
 
+    private fun VideoOption.toJson() = JSONObject()
+        .put("id", id)
+        .put("label", label)
+        .put("detail", detail)
+        .put("url", url)
+        .put("sizeBytes", sizeBytes)
+        .put("kind", kind.name)
+        .put("extract", requiresAudioExtract)
+
+    private fun JSONObject.toOption(): VideoOption? {
+        val url = optString("url")
+        if (url.isBlank()) return null
+        val kind = MediaKind.entries.firstOrNull { it.name == optString("kind") } ?: MediaKind.VIDEO
+        return VideoOption(
+            id = optString("id", "default"),
+            label = optString("label", "原画"),
+            detail = optString("detail"),
+            url = url,
+            sizeBytes = optLong("sizeBytes", -1L),
+            kind = kind,
+            requiresAudioExtract = optBoolean("extract", false),
+        )
+    }
+
     companion object { private const val TTL = 5 * 60_000L }
 }
-

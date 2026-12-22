@@ -1,0 +1,8 @@
+{
+  "version": "V2.1",
+  "title": "V2.1 原画质选择、单独音频下载与自动检查更新",
+  "changelog": "- 新增画质选择（支持原画/高清/标清等，自动默认选中真正原画质，下载网站与腾讯元宝双通道均支持）\n- 新增单独下载纯音频（M4A 原音质无损提取）与一键保存视频封面\n- 新增自动检查更新与手动检查更新按钮，支持国内镜像加速下载",
+  "downloadUrl": "https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.1/WeChat-Channels-Downloader-V2.1.apk",
+  "chinaDownloadUrl": "https://gh-proxy.com/https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.1/WeChat-Channels-Downloader-V2.1.apk",
+  "releasePageUrl": "https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/latest"
+}

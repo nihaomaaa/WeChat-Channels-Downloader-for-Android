@@ -31,11 +31,13 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentPasteGo
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -67,6 +69,8 @@ import app.streamsave.ui.glass.LocalGlassPalette
 import app.streamsave.ui.glass.SettingsActionRow
 import kotlin.math.roundToInt
 
+private enum class SettingsSubpage { MAIN, CREDITS, DISCLAIMER }
+
 @Composable
 fun SettingsScreen(
     settings: Settings,
@@ -74,18 +78,19 @@ fun SettingsScreen(
     login: () -> Unit,
     pickDirectory: () -> Unit,
     openOnboarding: () -> Unit,
+    updateState: UpdateUiState,
 ) {
-    var credits by rememberSaveable { mutableStateOf(false) }
-    // Hoisted above AnimatedContent so pushing Credits & popping back preserves exact scroll offset!
+    var subpage by rememberSaveable { mutableStateOf(SettingsSubpage.MAIN) }
+    // Hoisted above AnimatedContent so pushing Credits/Disclaimer & popping back preserves exact scroll offset!
     val settingsScrollState = rememberScrollState()
 
     AnimatedContent(
-        targetState = credits,
+        targetState = subpage,
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             val slideSpec = spring<IntOffset>(dampingRatio = 0.88f, stiffness = 340f)
             val scaleSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 340f)
-            if (targetState) {
+            if (targetState != SettingsSubpage.MAIN) {
                 val enter = slideInHorizontally(slideSpec) { (it * 0.28f).roundToInt() } +
                     scaleIn(scaleSpec, initialScale = 0.97f) +
                     fadeIn(tween(240, easing = LiquidGlassEasings.OutQuint))
@@ -104,18 +109,20 @@ fun SettingsScreen(
             }
         },
         label = "settings_subpage",
-    ) { showingCredits ->
-        if (showingCredits) {
-            CreditsScreen { credits = false }
-        } else {
-            SettingsMainContent(
+    ) { page ->
+        when (page) {
+            SettingsSubpage.CREDITS -> CreditsScreen { subpage = SettingsSubpage.MAIN }
+            SettingsSubpage.DISCLAIMER -> DisclaimerScreen { subpage = SettingsSubpage.MAIN }
+            SettingsSubpage.MAIN -> SettingsMainContent(
                 settings = settings,
                 model = model,
                 login = login,
                 pickDirectory = pickDirectory,
                 openOnboarding = openOnboarding,
+                updateState = updateState,
                 scrollState = settingsScrollState,
-                onOpenCredits = { credits = true },
+                onOpenCredits = { subpage = SettingsSubpage.CREDITS },
+                onOpenDisclaimer = { subpage = SettingsSubpage.DISCLAIMER },
             )
         }
     }
@@ -128,8 +135,10 @@ private fun SettingsMainContent(
     login: () -> Unit,
     pickDirectory: () -> Unit,
     openOnboarding: () -> Unit,
+    updateState: UpdateUiState,
     scrollState: androidx.compose.foundation.ScrollState,
     onOpenCredits: () -> Unit,
+    onOpenDisclaimer: () -> Unit,
 ) {
     val palette = LocalGlassPalette.current
     val resolverState by model.resolverState.collectAsState()
@@ -183,14 +192,12 @@ private fun SettingsMainContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GlassIconBadge(icon = Icons.Rounded.ContentPasteGo, tint = palette.success)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    GlassText("自动识别剪贴板", style = GlassTypography.bodyMedium, color = palette.onSurface)
-                    GlassText(
-                        text = "回到应用时识别视频号链接",
-                        style = GlassTypography.footnote,
-                        color = palette.onSurfaceSecondary,
-                    )
-                }
+                GlassText(
+                    text = "自动识别剪贴板",
+                    modifier = Modifier.weight(1f),
+                    style = GlassTypography.bodyMedium,
+                    color = palette.onSurface,
+                )
                 LiquidSwitch(
                     checked = settings.clipboard,
                     onCheckedChange = model.graph.preferences::clipboard,
@@ -236,7 +243,6 @@ private fun SettingsMainContent(
             ) {
                 Caption(resolverState.detail)
             }
-            Caption("建议优先使用「腾讯元宝」通道，直连更稳定；下载网站打不开时也会自动切到元宝。")
             LiquidButton(
                 text = if (resolverState.checking) "正在检测…" else "重新检测网站",
                 onClick = { model.checkWebsite(force = true) },
@@ -271,20 +277,11 @@ private fun SettingsMainContent(
                     dotColor = if (settings.hasCustomDownloadDir) palette.primary else palette.success,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                GlassText(
-                    text = settings.downloadDirLabel,
-                    style = GlassTypography.bodyMedium,
-                    color = palette.onSurface,
-                )
-                Caption(
-                    if (settings.hasCustomDownloadDir) {
-                        "新下载的视频将直接保存到你选择的目录，随时可一键恢复默认。"
-                    } else {
-                        "默认保存到安卓系统 Download 目录（与浏览器默认下载位置一致）。"
-                    },
-                )
-            }
+            GlassText(
+                text = settings.downloadDirLabel,
+                style = GlassTypography.bodyMedium,
+                color = palette.onSurface,
+            )
             LiquidButton(
                 text = if (settings.hasCustomDownloadDir) "更换保存目录" else "自定义保存目录",
                 onClick = pickDirectory,
@@ -312,12 +309,75 @@ private fun SettingsMainContent(
             }
         }
 
-        // Group 5: Parsing, Guide & About (Refined Apple Inset Grouped Rows with Icon Badges)
+        // Group 5: App Update Checker (Auto-check toggle + Manual Check Button + China mirror download)
+        GroupedCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassIconBadge(icon = Icons.Rounded.SystemUpdate, tint = palette.primary)
+                    GlassText("软件更新", style = GlassTypography.headline, color = palette.onSurface)
+                }
+                LiquidBadge(
+                    text = if (updateState.available != null) "新版本 ${updateState.available.versionTag}" else BuildConfig.VERSION_NAME,
+                    dotColor = if (updateState.available != null) palette.warning else palette.success,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassText(
+                    text = "自动检查更新",
+                    modifier = Modifier.weight(1f),
+                    style = GlassTypography.bodyMedium,
+                    color = palette.onSurface,
+                )
+                LiquidSwitch(
+                    checked = settings.autoCheckUpdate,
+                    onCheckedChange = model.graph.preferences::autoCheckUpdate,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = updateState.statusHint.isNotBlank(),
+                enter = fadeIn(tween(220, easing = LiquidGlassEasings.Reveal)) + expandVertically(),
+                exit = fadeOut(tween(150, easing = LiquidGlassEasings.OutQuint)) + shrinkVertically(),
+            ) {
+                Caption(updateState.statusHint)
+            }
+
+            LiquidButton(
+                text = when {
+                    updateState.checking -> "正在检查更新…"
+                    updateState.available != null -> "发现新版本 ${updateState.available.versionTag} · 立即下载"
+                    else -> "检查更新"
+                },
+                onClick = {
+                    if (updateState.available != null) model.openUpdateDialog()
+                    else model.checkForUpdate(manual = true)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                style = if (updateState.available != null) GlassButtonStyle.PRIMARY else GlassButtonStyle.SECONDARY,
+                icon = if (updateState.checking) null else Icons.Rounded.SystemUpdate,
+                busy = updateState.checking,
+                enabled = !updateState.checking,
+                minHeight = 44.dp,
+            )
+        }
+
+        // Group 6: Parsing, Guide, Disclaimer & About (Refined Apple Inset Grouped Rows with Icon Badges)
         GroupedCard {
             GlassText("解析与关于", style = GlassTypography.headline, color = palette.onSurface)
             SettingsActionRow(
                 title = "新手引导",
-                subtitle = "优先元宝推荐与自定义保存目录说明",
                 trailingText = "查看",
                 icon = Icons.Rounded.TipsAndUpdates,
                 iconTint = palette.primary,
@@ -334,6 +394,13 @@ private fun SettingsMainContent(
             )
             InsetDivider(Modifier.padding(start = 44.dp))
             SettingsActionRow(
+                title = "免责声明",
+                icon = Icons.Rounded.Gavel,
+                iconTint = palette.warning,
+                onClick = onOpenDisclaimer,
+            )
+            InsetDivider(Modifier.padding(start = 44.dp))
+            SettingsActionRow(
                 title = "作者：nihaomaaa · GitHub",
                 trailingText = BuildConfig.VERSION_NAME,
                 icon = Icons.Rounded.Code,
@@ -343,7 +410,6 @@ private fun SettingsMainContent(
             InsetDivider(Modifier.padding(start = 44.dp))
             SettingsActionRow(
                 title = "开源项目与参考",
-                subtitle = "液态玻璃动效与开源组件许可",
                 icon = Icons.Rounded.AutoAwesome,
                 iconTint = palette.warning,
                 onClick = onOpenCredits,

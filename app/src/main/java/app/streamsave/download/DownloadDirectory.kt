@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 
 object DownloadDirectory {
-    const val DEFAULT_LABEL = "Download（默认下载目录）"
+    const val DEFAULT_LABEL = "Download"
     const val DEFAULT_SHORT_LABEL = "Download"
 
     /** Initial SAF picker hint pointing directly to the system Download folder. */

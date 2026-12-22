@@ -8,6 +8,7 @@ import app.streamsave.download.*
 import app.streamsave.parser.ResolvedVideoCache
 import app.streamsave.data.TencentSession
 import app.streamsave.parser.LocalTencentResolver
+import app.streamsave.update.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,21 +22,23 @@ class AppGraph(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val preferences = Preferences(context)
     val history = HistoryStore(context)
-    private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+    val httpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .followSslRedirects(false).build()
     val tencentSession = TencentSession(context)
-    val localResolver = LocalTencentResolver(client.newBuilder().callTimeout(25, TimeUnit.SECONDS).build(),
+    val localResolver = LocalTencentResolver(httpClient.newBuilder().callTimeout(25, TimeUnit.SECONDS).build(),
         tencentSession::credentials, tencentSession::accepted, tencentSession::rejected,
         ResolvedVideoCache(java.io.File(context.filesDir, "local-resolved-videos.json")))
     private val websiteResolver: app.streamsave.parser.VideoResolver = app.streamsave.parser.MiuiSiteResolver(
         app.streamsave.parser.MiuiSiteClient(context.applicationContext)::request,
         PrefixMaskStore(java.io.File(context.filesDir, "media-prefixes")),
         ResolvedVideoCache(java.io.File(context.filesDir, "site-resolved-videos.json")),
-        LocalTencentResolver(client, { null }))
+        LocalTencentResolver(httpClient, { null }),
+        httpClient)
     val resolver = app.streamsave.parser.ResolverRouter(preferences.state.value.resolver, websiteResolver, localResolver,
-        app.streamsave.parser.WebsiteProbe(client)::check)
+        app.streamsave.parser.WebsiteProbe(httpClient)::check)
     val library = MediaLibrary(context) { preferences.state.value.downloadTreeUri }
     val notifications = DownloadNotifications(context) { preferences.state.value.downloadShortLabel }
-    val engine = DownloadEngine(context, history, resolver, HttpTransfer(client), library)
+    val engine = DownloadEngine(context, history, resolver, HttpTransfer(httpClient), library)
     val scheduler = TransferScheduler(context, history, notifications)
+    val updateChecker = UpdateChecker(httpClient)
 }

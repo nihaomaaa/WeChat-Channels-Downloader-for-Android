@@ -17,7 +17,10 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
         val link = ShareLink.extract(source) ?: throw ResolveException("没有找到有效的视频号分享链接")
         val url = link.toHttpUrl()
         if (url.host != "channels.weixin.qq.com") throw ResolveException("此分享链接需要在线解析")
-        parseFeed(feed(url.queryParameter("eid")!!, url.queryParameter("token")!!), link)
+        val json = feed(url.queryParameter("eid")!!, url.queryParameter("token")!!)
+        val base = parseFeed(json, link)
+        val extra = extractFeedCandidates(json)
+        TencentStreamSpecs.enrich(base, client, explicitCandidates = extra)
     }
 
     private fun feed(eid: String, token: String): JSONObject {
@@ -63,13 +66,107 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                 throw ResolveException(error.optString("title", "此内容暂时无法播放").replace(Regex("<[^>]*>"), "").take(180))
             }
             val feed = data.optJSONObject("feedInfo") ?: throw ResolveException("此链接没有可用的视频信息")
-            val media = sequenceOf(feed.optJSONObject("h264VideoInfo")?.optString("videoUrl"),
-                feed.optString("videoUrl"), feed.optJSONObject("h265VideoInfo")?.optString("videoUrl"))
-                .filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
+            // Prefer raw videoUrl / H.265 / H.264; TencentStreamSpecs.enrich will probe & sort all variants by real size.
+            val media = sequenceOf(
+                feed.optString("videoUrl"),
+                feed.optJSONObject("h265VideoInfo")?.optString("videoUrl"),
+                feed.optJSONObject("h264VideoInfo")?.optString("videoUrl"),
+            ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
             if (media.isNotEmpty() && !isTencentMedia(media)) throw ResolveException("解析结果包含不受信任的视频地址")
-            return VideoInfo(source, feed.optString("description").ifBlank { "视频号视频" }.take(2000),
-                data.optJSONObject("authorInfo")?.optString("nickname").orEmpty().take(200),
-                feed.optString("coverUrl").takeIf(::isTencentMedia).orEmpty(), media)
+            return VideoInfo(
+                sourceUrl = source,
+                title = feed.optString("description").ifBlank { "视频号视频" }.take(2000),
+                author = data.optJSONObject("authorInfo")?.optString("nickname").orEmpty().take(200),
+                coverUrl = feed.optString("coverUrl").takeIf(::isTencentMedia).orEmpty(),
+                videoUrl = media,
+            )
+        }
+
+        /** Extracts every video stream URL advertised in `feedInfo` (raw, H.265, H.264, spec array). */
+        fun extractFeedCandidates(json: JSONObject): List<TencentStreamSpecs.RawCandidate> {
+            val feed = json.optJSONObject("data")?.optJSONObject("feedInfo") ?: return emptyList()
+            val list = ArrayList<TencentStreamSpecs.RawCandidate>()
+
+            fun formatRes(obj: JSONObject?): String {
+                if (obj == null) return ""
+                val w = obj.optInt("width", 0)
+                val h = obj.optInt("height", 0)
+                val shortSide = minOf(w, h)
+                return when {
+                    shortSide >= 2100 -> "4K"
+                    shortSide >= 1400 -> "2K"
+                    shortSide >= 1000 -> "1080P"
+                    shortSide >= 700 -> "720P"
+                    shortSide >= 480 -> "540P"
+                    else -> ""
+                }
+            }
+
+            val rawUrl = feed.optString("videoUrl")
+            if (rawUrl.isNotBlank() && isTencentMedia(rawUrl)) {
+                list.add(
+                    TencentStreamSpecs.RawCandidate(
+                        id = "feed_raw",
+                        url = rawUrl,
+                        hintLabel = "原画",
+                        hintDetail = formatRes(feed).ifBlank { "原始流" },
+                        priority = 95,
+                    ),
+                )
+            }
+
+            feed.optJSONObject("h265VideoInfo")?.let { h265 ->
+                val u = h265.optString("videoUrl")
+                if (u.isNotBlank() && isTencentMedia(u)) {
+                    val res = formatRes(h265)
+                    list.add(
+                        TencentStreamSpecs.RawCandidate(
+                            id = "h265",
+                            url = u,
+                            hintDetail = listOf(res, "H.265").filter { it.isNotBlank() }.joinToString(" · "),
+                            priority = 85,
+                        ),
+                    )
+                }
+            }
+
+            feed.optJSONObject("h264VideoInfo")?.let { h264 ->
+                val u = h264.optString("videoUrl")
+                if (u.isNotBlank() && isTencentMedia(u)) {
+                    val res = formatRes(h264)
+                    list.add(
+                        TencentStreamSpecs.RawCandidate(
+                            id = "h264",
+                            url = u,
+                            hintDetail = listOf(res, "H.264").filter { it.isNotBlank() }.joinToString(" · "),
+                            priority = 80,
+                        ),
+                    )
+                }
+            }
+
+            val specArray = feed.optJSONArray("spec") ?: feed.optJSONArray("mediaSpec")
+            if (specArray != null && rawUrl.isNotBlank()) {
+                for (i in 0 until specArray.length()) {
+                    val obj = specArray.optJSONObject(i) ?: continue
+                    val format = obj.optString("fileFormat").ifBlank { obj.optString("file_format") }
+                    if (format.isNotBlank()) {
+                        val res = formatRes(obj)
+                        TencentStreamSpecs.buildVariantUrl(rawUrl, format)?.let { specUrl ->
+                            list.add(
+                                TencentStreamSpecs.RawCandidate(
+                                    id = format,
+                                    url = specUrl,
+                                    hintDetail = res,
+                                    priority = 70,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            return list
         }
 
         fun isTencentMedia(raw: String): Boolean {

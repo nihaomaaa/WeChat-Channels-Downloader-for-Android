@@ -1,6 +1,8 @@
 package app.streamsave.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -9,13 +11,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,15 +35,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,12 +56,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +71,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.streamsave.data.DownloadStatus
 import app.streamsave.data.HistoryEntry
+import app.streamsave.parser.MediaKind
 import app.streamsave.parser.ResolverProvider
 import app.streamsave.parser.ResolverState
+import app.streamsave.parser.VideoOption
 import app.streamsave.parser.WebsiteHealth
 import app.streamsave.ui.glass.GlassButtonStyle
 import app.streamsave.ui.glass.GlassIcon
@@ -80,12 +91,14 @@ import app.streamsave.ui.glass.LiquidButton
 import app.streamsave.ui.glass.LiquidGlassEasings
 import app.streamsave.ui.glass.LiquidPopoverMenu
 import app.streamsave.ui.glass.LiquidProgressBar
+import app.streamsave.ui.glass.LiquidSegmentedControl
 import app.streamsave.ui.glass.LiquidSpinner
 import app.streamsave.ui.glass.LiquidTextField
 import app.streamsave.ui.glass.LocalGlassOverlayHost
 import app.streamsave.ui.glass.LocalGlassPalette
 import app.streamsave.ui.glass.PopoverMenuItem
 import app.streamsave.ui.glass.smoothStep
+import app.streamsave.ui.glass.tactilePress
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -99,14 +112,15 @@ fun HomeScreen(
     parse: () -> Unit,
     download: () -> Unit,
     cancel: (HistoryEntry) -> Unit,
+    selectMediaKind: (MediaKind) -> Unit,
+    selectVideoOption: (String) -> Unit,
+    saveCover: () -> Unit,
     sessionSaved: Boolean,
     login: () -> Unit,
     resolver: ResolverState,
     selectResolver: (ResolverProvider) -> Unit,
     checkWebsite: () -> Unit,
     saveDirShortLabel: String,
-    saveDirLabel: String,
-    hasCustomSaveDir: Boolean,
 ) {
     val palette = LocalGlassPalette.current
     val overlayHost = LocalGlassOverlayHost.current
@@ -175,11 +189,6 @@ fun HomeScreen(
                 style = GlassTypography.largeTitle,
                 color = palette.onBackground,
             )
-            GlassText(
-                text = "喜欢的视频，原画留在本地。",
-                style = GlassTypography.subheadline,
-                color = palette.onSurfaceSecondary,
-            )
             val morphProgress = overlayHost?.popoverMorphProgress ?: 0f
             val triggerAlpha = (1f - smoothStep(0f, 0.04f, morphProgress)).coerceIn(0f, 1f)
             LiquidBadge(
@@ -210,18 +219,11 @@ fun HomeScreen(
                     size = 36.dp,
                     iconSize = 20.dp,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    GlassText(
-                        text = "视频号链接",
-                        style = GlassTypography.headline,
-                        color = palette.onSurface,
-                    )
-                    GlassText(
-                        text = "自动识别 weixin.qq.com/sph/ 分享地址",
-                        style = GlassTypography.caption,
-                        color = palette.onSurfaceSecondary,
-                    )
-                }
+                GlassText(
+                    text = "视频号链接",
+                    style = GlassTypography.headline,
+                    color = palette.onSurface,
+                )
             }
 
             LiquidTextField(
@@ -274,10 +276,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LiquidSpinner(color = palette.primary, size = 18.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        GlassText("正在获取视频信息", style = GlassTypography.headline, color = palette.onSurface)
-                        GlassText("正在读取视频封面与下载地址", style = GlassTypography.footnote, color = palette.onSurfaceSecondary)
-                    }
+                    GlassText("正在解析视频与可用画质", style = GlassTypography.headline, color = palette.onSurface)
                 }
                 LiquidProgressBar(progress = null)
             }
@@ -330,20 +329,24 @@ fun HomeScreen(
             }
         }
 
-        // Resolved Video Preview Card
+        // Resolved Video Preview Card (with Liquid Glass Quality Selector, Audio-Only & Cover Save!)
         AnimatedVisibility(
             visible = state.video != null,
             enter = cardEnter,
             exit = cardExit,
         ) {
             state.video?.let { video ->
-                GroupedCard {
+                val videoOptions = video.effectiveVideoOptions
+                val audioOption = video.effectiveAudioOption
+                val activeOpt = state.activeOption
+
+                GroupedCard(contentPadding = PaddingValues(18.dp)) {
                     if (video.coverUrl.isNotBlank()) {
                         val coverBackdrop = rememberLayerBackdrop()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(208.dp)
+                                .height(204.dp)
                                 .clip(GlassShapes.md)
                                 .background(palette.inputFill)
                                 .border(0.6.dp, palette.cardBorder, GlassShapes.md),
@@ -356,20 +359,36 @@ fun HomeScreen(
                                     .layerBackdrop(coverBackdrop),
                                 contentScale = ContentScale.Crop,
                             )
-                            if (video.downloadable) {
+                            if (video.downloadable && activeOpt != null) {
+                                val badgeText = buildString {
+                                    append(if (activeOpt.kind == MediaKind.AUDIO) "M4A · 纯音频" else "MP4 · ${activeOpt.label}")
+                                    if (activeOpt.sizeBytes > 0) append(" · ${sizeText(activeOpt.sizeBytes)}")
+                                }
                                 LiquidBadge(
-                                    text = "MP4 · $saveDirShortLabel",
-                                    dotColor = palette.success,
+                                    text = badgeText,
+                                    dotColor = if (activeOpt.kind == MediaKind.AUDIO) palette.primary else palette.success,
                                     backdrop = coverBackdrop,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(10.dp),
                                 )
                             }
+                            // Floating Liquid Glass "Save Cover" pill refracting over the cover image
+                            LiquidBadge(
+                                text = if (state.savingCover) "保存封面中…" else "保存封面",
+                                dotColor = palette.warning,
+                                trailingIcon = Icons.Rounded.Image,
+                                backdrop = coverBackdrop,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(10.dp)
+                                    .testTag("save_cover_pill"),
+                                onClick = if (state.savingCover) null else saveCover,
+                            )
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (video.author.isNotBlank()) {
                             GlassText(
                                 text = video.author,
@@ -381,23 +400,34 @@ fun HomeScreen(
                             text = video.title,
                             style = GlassTypography.title2.copy(fontSize = 17.sp),
                             color = palette.onSurface,
-                            maxLines = 4,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (video.downloadable && video.coverUrl.isBlank()) {
-                            Caption("MP4 视频 · 保存至 $saveDirShortLabel 目录")
+                        if (video.downloadable) {
+                            val cleanSource = video.notice
+                                .lineSequence()
+                                .firstOrNull { it.isNotBlank() }
+                                ?.removePrefix("解析方式：")
+                                .orEmpty()
+                            GlassText(
+                                text = "保存至 $saveDirShortLabel 目录" +
+                                    if (cleanSource.isNotBlank()) " · $cleanSource" else "",
+                                style = GlassTypography.caption,
+                                color = palette.onSurfaceSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 
-                    if (video.notice.isNotBlank()) {
-                        GlassText(
-                            text = video.notice,
-                            style = GlassTypography.footnote,
-                            color = palette.onSurfaceSecondary,
-                        )
-                    }
-
                     if (video.needsLogin) {
+                        if (video.notice.isNotBlank()) {
+                            GlassText(
+                                text = video.notice,
+                                style = GlassTypography.footnote,
+                                color = palette.onSurfaceSecondary,
+                            )
+                        }
                         LiquidButton(
                             text = "登录后获取下载地址",
                             onClick = login,
@@ -408,6 +438,130 @@ fun HomeScreen(
                         )
                     }
 
+                    // Quality & Audio-Only Selection Area (Pure Liquid Glass!)
+                    if (video.downloadable) {
+                        InsetDivider()
+
+                        LiquidSegmentedControl(
+                            options = listOf("下载视频", "仅下载音频"),
+                            selectedIndex = if (state.selectedKind == MediaKind.VIDEO) 0 else 1,
+                            onSelect = { idx ->
+                                selectMediaKind(if (idx == 0) MediaKind.VIDEO else MediaKind.AUDIO)
+                            },
+                            modifier = Modifier.testTag("media_kind_segment"),
+                        )
+
+                        AnimatedContent(
+                            targetState = state.selectedKind,
+                            transitionSpec = {
+                                (fadeIn(tween(200, easing = LiquidGlassEasings.OutQuint)) +
+                                    scaleIn(spring(0.86f, 380f), initialScale = 0.97f)) togetherWith
+                                    fadeOut(tween(130, easing = LiquidGlassEasings.OutQuint))
+                            },
+                            label = "media_kind_panel",
+                        ) { kind ->
+                            if (kind == MediaKind.VIDEO) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            GlassIcon(
+                                                imageVector = Icons.Rounded.HighQuality,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = palette.primary,
+                                            )
+                                            GlassText(
+                                                text = "选择画质",
+                                                style = GlassTypography.subheadlineMedium,
+                                                color = palette.onSurface,
+                                            )
+                                        }
+                                        GlassText(
+                                            text = if (videoOptions.size > 1) "共 ${videoOptions.size} 档 · 默认原画" else "已匹配最高原画",
+                                            style = GlassTypography.caption,
+                                            color = palette.onSurfaceSecondary,
+                                        )
+                                    }
+
+                                    // Balanced 2-column Apple grid of Liquid Glass quality tiles
+                                    val selectedId = activeOpt?.id ?: videoOptions.firstOrNull()?.id.orEmpty()
+                                    val rows = videoOptions.chunked(2)
+                                    Column(
+                                        modifier = Modifier.testTag("quality_grid"),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        rows.forEach { pair ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                pair.forEach { opt ->
+                                                    val isBest = opt.id == videoOptions.firstOrNull()?.id
+                                                    QualityOptionTile(
+                                                        option = opt,
+                                                        selected = opt.id == selectedId,
+                                                        recommended = isBest,
+                                                        onClick = { selectVideoOption(opt.id) },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                if (pair.size == 1) {
+                                                    Spacer(Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Audio-Only Mode Card
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(GlassShapes.md)
+                                        .background(palette.inputFill)
+                                        .border(0.6.dp, palette.cardBorder, GlassShapes.md)
+                                        .padding(14.dp)
+                                        .testTag("audio_mode_card"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    GlassIconBadge(
+                                        icon = Icons.Rounded.MusicNote,
+                                        tint = palette.primary,
+                                        size = 38.dp,
+                                        iconSize = 20.dp,
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        GlassText(
+                                            text = "原音质纯音频（M4A）",
+                                            style = GlassTypography.bodyMedium,
+                                            color = palette.onSurface,
+                                        )
+                                        GlassText(
+                                            text = if (audioOption != null && !audioOption.requiresAudioExtract && audioOption.sizeBytes > 0) {
+                                                "约 ${sizeText(audioOption.sizeBytes)}"
+                                            } else {
+                                                "M4A 无损音轨"
+                                            },
+                                            style = GlassTypography.caption,
+                                            color = palette.onSurfaceSecondary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(
                         visible = transfer != null,
                         enter = cardEnter,
@@ -416,20 +570,23 @@ fun HomeScreen(
                         transfer?.let { row -> TransferProgress(row) { cancel(row) } }
                     }
 
-                    if (transfer?.active != true && video.downloadable) {
+                    if (transfer?.active != true && video.downloadable && activeOpt != null) {
                         val actionState = when {
                             state.busy -> LiquidActionState.PENDING
                             transfer?.status == DownloadStatus.COMPLETE -> LiquidActionState.SUCCESS
                             else -> LiquidActionState.IDLE
                         }
+                        val sizeSuffix = if (activeOpt.sizeBytes > 0) " · ${sizeText(activeOpt.sizeBytes)}" else ""
+                        val actionLabel = when {
+                            state.busy -> "正在准备…"
+                            transfer?.status == DownloadStatus.COMPLETE -> "再次下载"
+                            activeOpt.kind == MediaKind.AUDIO -> "下载纯音频 (M4A)$sizeSuffix"
+                            else -> "下载${activeOpt.label}视频$sizeSuffix"
+                        }
                         LiquidActionButton(
-                            text = when {
-                                state.busy -> "正在准备…"
-                                transfer?.status == DownloadStatus.COMPLETE -> "再次下载"
-                                else -> "下载视频"
-                            },
+                            text = actionLabel,
                             state = actionState,
-                            icon = Icons.Rounded.Download,
+                            icon = if (activeOpt.kind == MediaKind.AUDIO) Icons.Rounded.MusicNote else Icons.Rounded.Download,
                             onClick = download,
                             style = GlassButtonStyle.PRIMARY,
                             enabled = !state.busy,
@@ -440,74 +597,37 @@ fun HomeScreen(
             }
         }
 
-        // Calm, balanced quick-start guide when idle (gracefully collapses once video/loading/error appears)
+        // Show compact Yuanbao login prompt only when Yuanbao is selected and not yet signed in
         AnimatedVisibility(
-            visible = state.video == null && !state.loading && state.error.isBlank(),
-            enter = cardEnter,
-            exit = cardExit,
+            visible = state.video == null && !state.loading && state.error.isBlank() &&
+                resolver.effective == ResolverProvider.YUANBAO && !sessionSaved,
+            enter = fadeIn(tween(240, easing = LiquidGlassEasings.Reveal)) +
+                scaleIn(spring(0.82f, 360f), initialScale = 0.94f),
+            exit = fadeOut(tween(150, easing = LiquidGlassEasings.OutQuint)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                GroupedCard(contentPadding = PaddingValues(18.dp)) {
+            GroupedCard(
+                accentTint = palette.primary,
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     GlassText(
-                        text = "快速使用",
-                        style = GlassTypography.headline,
+                        text = "需要登录腾讯元宝",
+                        modifier = Modifier.weight(1f),
+                        style = GlassTypography.bodyMedium,
                         color = palette.onSurface,
                     )
-                    GuideStepRow(
-                        icon = Icons.Rounded.Share,
-                        tint = palette.primary,
-                        title = "复制或转发链接",
-                        subtitle = "在微信视频号点转发复制链接，或直接分享到本应用",
+                    LiquidButton(
+                        text = "登录腾讯元宝",
+                        onClick = login,
+                        style = GlassButtonStyle.PRIMARY,
+                        icon = Icons.AutoMirrored.Rounded.Login,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        minHeight = 40.dp,
                     )
-                    InsetDivider(Modifier.padding(start = 44.dp))
-                    GuideStepRow(
-                        icon = Icons.Rounded.AutoAwesome,
-                        tint = palette.warning,
-                        title = "一键识别解析",
-                        subtitle = "回到应用自动读取剪贴板，支持下载网站与元宝双通道",
-                    )
-                    InsetDivider(Modifier.padding(start = 44.dp))
-                    GuideStepRow(
-                        icon = Icons.Rounded.FolderOpen,
-                        tint = palette.success,
-                        title = "原画存至 $saveDirShortLabel 目录",
-                        subtitle = if (hasCustomSaveDir) {
-                            "当前自定义目录：$saveDirLabel"
-                        } else {
-                            "默认保存在安卓 Download 目录，可在设置中自定义"
-                        },
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = resolver.effective == ResolverProvider.YUANBAO && !sessionSaved,
-                    enter = fadeIn(tween(240, easing = LiquidGlassEasings.Reveal)) +
-                        scaleIn(spring(0.82f, 360f), initialScale = 0.94f),
-                    exit = fadeOut(tween(150, easing = LiquidGlassEasings.OutQuint)),
-                ) {
-                    GroupedCard(
-                        accentTint = palette.primary,
-                        contentPadding = PaddingValues(16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                GlassText("需要登录腾讯元宝", style = GlassTypography.bodyMedium, color = palette.onSurface)
-                                GlassText("登录一次后即可直接解析视频号", style = GlassTypography.caption, color = palette.onSurfaceSecondary)
-                            }
-                            LiquidButton(
-                                text = "登录腾讯元宝",
-                                onClick = login,
-                                style = GlassButtonStyle.PRIMARY,
-                                icon = Icons.AutoMirrored.Rounded.Login,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                minHeight = 40.dp,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -515,22 +635,95 @@ fun HomeScreen(
 }
 
 @Composable
-private fun GuideStepRow(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    subtitle: String,
+private fun QualityOptionTile(
+    option: VideoOption,
+    selected: Boolean,
+    recommended: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val haptic = LocalHapticFeedback.current
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
+            palette.primary.copy(alpha = if (palette.dark) 0.18f else 0.10f)
+        } else {
+            palette.inputFill
+        },
+        animationSpec = tween(200, easing = LiquidGlassEasings.OutQuint),
+        label = "quality_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) palette.primary.copy(alpha = 0.72f) else palette.cardBorder,
+        animationSpec = tween(200, easing = LiquidGlassEasings.OutQuint),
+        label = "quality_border",
+    )
+
+    Column(
+        modifier = modifier
+            .tactilePress(pressedScale = 0.965f)
+            .clip(GlassShapes.md)
+            .background(bgColor)
+            .border(if (selected) 1.2.dp else 0.6.dp, borderColor, GlassShapes.md)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        GlassIconBadge(icon = icon, tint = tint, size = 32.dp, iconSize = 17.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            GlassText(title, style = GlassTypography.subheadlineMedium, color = palette.onSurface)
-            GlassText(subtitle, style = GlassTypography.caption, color = palette.onSurfaceSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                GlassText(
+                    text = option.label,
+                    style = GlassTypography.bodyMedium,
+                    color = if (selected) palette.primary else palette.onSurface,
+                    maxLines = 1,
+                )
+                if (recommended) {
+                    Box(
+                        modifier = Modifier
+                            .clip(GlassShapes.capsule)
+                            .background(palette.primary.copy(alpha = if (palette.dark) 0.28f else 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        GlassText(
+                            text = "推荐",
+                            style = GlassTypography.tabLabel.copy(fontSize = 10.sp),
+                            color = palette.primary,
+                        )
+                    }
+                }
+            }
+            if (selected) {
+                GlassIcon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = palette.primary,
+                )
+            }
         }
+        val metaText = buildList {
+            if (option.sizeBytes > 0) add(sizeText(option.sizeBytes))
+            if (option.detail.isNotBlank()) add(option.detail)
+        }.joinToString(" · ").ifBlank { "可下载" }
+        GlassText(
+            text = metaText,
+            style = GlassTypography.caption,
+            color = palette.onSurfaceSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

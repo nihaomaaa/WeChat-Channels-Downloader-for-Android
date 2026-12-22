@@ -71,8 +71,8 @@ fun sizeText(bytes: Long): String = when {
 fun statusText(row: HistoryEntry) = when (row.status) {
     DownloadStatus.QUEUED -> "等待网络 · 准备下载"
     DownloadStatus.DOWNLOADING -> if (row.total > 0) "下载中 · ${row.bytes * 100 / row.total}%" else "下载中 · ${sizeText(row.bytes)}"
-    DownloadStatus.SAVING -> "正在保存到相册"
-    DownloadStatus.COMPLETE -> "已保存到相册"
+    DownloadStatus.SAVING -> if (row.video.mediaKind == app.streamsave.parser.MediaKind.AUDIO) "正在提取并保存音频" else "正在保存文件"
+    DownloadStatus.COMPLETE -> if (row.video.mediaKind == app.streamsave.parser.MediaKind.AUDIO) "音频已保存" else "视频已保存"
     DownloadStatus.PAUSED -> "下载已暂停"
     DownloadStatus.FAILED -> "下载未完成"
     DownloadStatus.CANCELLED -> "已取消"

@@ -16,6 +16,7 @@ data class Settings(
     val downloadTreeUri: String = "",
     val downloadDirLabel: String = DownloadDirectory.DEFAULT_LABEL,
     val onboardingDone: Boolean = false,
+    val autoCheckUpdate: Boolean = true,
 ) {
     val hasCustomDownloadDir: Boolean get() = downloadTreeUri.isNotBlank()
     val downloadShortLabel: String get() = DownloadDirectory.shortLabel(downloadTreeUri, downloadDirLabel)
@@ -45,6 +46,7 @@ class Preferences(context: Context) {
             downloadTreeUri = treeUri,
             downloadDirLabel = label,
             onboardingDone = prefs.getBoolean("onboarding_done", false),
+            autoCheckUpdate = prefs.getBoolean("auto_check_update", true),
         )
     }
     fun resolver(value: ResolverProvider) { prefs.edit().putString("resolver", value.name).apply(); mutable.value = read() }
@@ -67,6 +69,10 @@ class Preferences(context: Context) {
     }
     fun onboardingDone(value: Boolean) {
         prefs.edit().putBoolean("onboarding_done", value).apply()
+        mutable.value = read()
+    }
+    fun autoCheckUpdate(value: Boolean) {
+        prefs.edit().putBoolean("auto_check_update", value).apply()
         mutable.value = read()
     }
 }

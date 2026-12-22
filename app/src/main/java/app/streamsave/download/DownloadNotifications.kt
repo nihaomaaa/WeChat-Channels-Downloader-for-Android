@@ -22,9 +22,10 @@ class DownloadNotifications(
         val cancel = PendingIntent.getBroadcast(context, id.toInt(), Intent(context, CancelReceiver::class.java).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val active = row?.active != false
         val targetDir = saveDirNameProvider().ifBlank { DownloadDirectory.DEFAULT_SHORT_LABEL }
+        val isAudio = row?.video?.mediaKind == app.streamsave.parser.MediaKind.AUDIO
         val text = when (row?.status) {
-            DownloadStatus.COMPLETE -> "已保存到 $targetDir 目录"
-            DownloadStatus.SAVING -> "正在保存到 $targetDir 目录"
+            DownloadStatus.COMPLETE -> if (isAudio) "纯音频已保存到 $targetDir 目录" else "已保存到 $targetDir 目录"
+            DownloadStatus.SAVING -> if (isAudio) "正在提取并保存音频到 $targetDir 目录" else "正在保存到 $targetDir 目录"
             DownloadStatus.FAILED -> row.error
             DownloadStatus.CANCELLED -> "下载已取消"
             DownloadStatus.PAUSED -> "下载已暂停"

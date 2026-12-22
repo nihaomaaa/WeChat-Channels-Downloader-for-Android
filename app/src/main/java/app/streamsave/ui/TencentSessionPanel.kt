@@ -64,14 +64,9 @@ fun TencentSessionPanel(model: MainViewModel, login: () -> Unit) {
             }
             LiquidBadge(text = badgeText, dotColor = badgeDot)
         }
-        Caption(
-            when {
-                session.expired -> "腾讯未接受当前会话，请重新登录"
-                session.verified -> "当前会话曾成功解析视频；如失效，重新登录即可"
-                session.enabled -> "已保留网页会话，解析视频时确认是否有效"
-                else -> "选用元宝或网站不可用时，在腾讯官方页面登录一次。无需复制 Cookie 或配置服务器。"
-            },
-        )
+        if (session.expired) {
+            Caption("会话已失效，请重新登录")
+        }
         LiquidButton(
             text = if (session.enabled) "重新打开登录页" else "登录腾讯元宝",
             onClick = login,

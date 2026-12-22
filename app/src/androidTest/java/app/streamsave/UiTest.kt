@@ -86,6 +86,9 @@ class UiTest {
         compose.onNodeWithText("保存位置").performScrollTo().assertExists()
         compose.onNodeWithText("默认 Download").performScrollTo().assertExists()
         compose.onNodeWithText("自定义保存目录").performScrollTo().assertExists()
+        compose.onNodeWithText("软件更新").performScrollTo().assertExists()
+        compose.onNodeWithText("自动检查更新").performScrollTo().assertExists()
+        compose.onAllNodes(hasText("检查更新", substring = true)).onFirst().performScrollTo().assertExists()
         compose.onNodeWithText("sph.miuistore.com").performScrollTo().assertExists()
         compose.onNodeWithText("腾讯元宝").performScrollTo().performClick()
         compose.onNodeWithText("当前使用：腾讯元宝").assertExists()
@@ -109,5 +112,19 @@ class UiTest {
         compose.waitUntil(3000) {
             compose.onAllNodesWithTag("onboarding_skip").fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test fun disclaimerOpensFromSettingsAndReturnsCleanly() {
+        dismissOnboardingIfShown()
+        compose.onNodeWithText("喜欢的视频，原画留在本地。").assertDoesNotExist()
+        compose.onNodeWithText("设置").performClick()
+        compose.onNodeWithText("免责声明").performScrollTo().performClick()
+        compose.onNodeWithText("软件性质与使用范围").assertExists()
+        compose.onNodeWithText("版权归属与法律责任").assertExists()
+        compose.onNodeWithTag("disclaimer_list").performScrollToNode(hasText("服务说明与尊重原创"))
+        compose.onNodeWithText("服务说明与尊重原创").assertExists()
+        compose.onNodeWithTag("disclaimer_list").performScrollToIndex(0)
+        compose.onNodeWithText("返回设置").performClick()
+        compose.onNodeWithText("外观").assertExists()
     }
 }
