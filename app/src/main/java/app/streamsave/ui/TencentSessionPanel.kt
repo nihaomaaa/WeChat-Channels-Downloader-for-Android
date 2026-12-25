@@ -27,6 +27,7 @@ import app.streamsave.ui.glass.GlassButtonStyle
 import app.streamsave.ui.glass.GlassIconBadge
 import app.streamsave.ui.glass.GlassText
 import app.streamsave.ui.glass.GlassTypography
+import app.streamsave.ui.glass.GlyphTone
 import app.streamsave.ui.glass.GroupedCard
 import app.streamsave.ui.glass.LiquidBadge
 import app.streamsave.ui.glass.LiquidButton
@@ -59,7 +60,12 @@ fun TencentSessionPanel(model: MainViewModel, login: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GlassIconBadge(icon = Icons.Rounded.VerifiedUser, tint = badgeDot)
+                GlassIconBadge(
+                    icon = Icons.Rounded.VerifiedUser,
+                    tint = badgeDot,
+                    glyphTone = if (session.expired) null else GlyphTone.CONNECTION,
+                    respectFilledPreference = true,
+                )
                 GlassText("腾讯网页登录", style = GlassTypography.headline, color = palette.onSurface)
             }
             LiquidBadge(text = badgeText, dotColor = badgeDot)

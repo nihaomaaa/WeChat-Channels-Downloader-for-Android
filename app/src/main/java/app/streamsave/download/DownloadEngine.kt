@@ -47,8 +47,9 @@ class DownloadEngine(
             if (row.uri.isNotBlank()) library.delete(row.uri)
             row = history.update(id) { it.copy(status = DownloadStatus.DOWNLOADING, error = "", uri = "") }!!
             report(row)
+            val maskValid = masks.exists(row.video.prefixId) && runCatching { masks.read(row.video.prefixId) }.isSuccess
             // Re-resolve expired URLs when retrying. Preserve user's chosen MediaKind & quality preference!
-            if (row.video.videoUrl.isBlank() || !masks.exists(row.video.prefixId) || System.currentTimeMillis() - row.created > 15 * 60_000) {
+            if (row.video.videoUrl.isBlank() || !maskValid || System.currentTimeMillis() - row.created > 15 * 60_000) {
                 val fresh = resolver.resolve(row.video.sourceUrl)
                 if (!fresh.downloadable) throw IOException(fresh.notice.ifBlank { "未获得下载地址" })
                 val chosenOption = if (row.video.mediaKind == MediaKind.AUDIO) {
@@ -58,9 +59,14 @@ class DownloadEngine(
                         ?: fresh.effectiveVideoOptions.firstOrNull()
                 }
                 val resolvedVideo = if (chosenOption != null) fresh.selectOption(chosenOption) else fresh
-                if (resolvedVideo.videoUrl != row.video.videoUrl || resolvedVideo.prefixId != row.video.prefixId) partial(id).delete()
+                val sameStream = resolvedVideo.videoUrl == row.video.videoUrl && resolvedVideo.prefixId == row.video.prefixId
+                if (!sameStream) partial(id).delete()
                 row = history.update(id) {
-                    it.copy(video = resolvedVideo, etag = if (resolvedVideo.videoUrl == it.video.videoUrl) it.etag else "")
+                    if (sameStream) {
+                        it.copy(video = resolvedVideo)
+                    } else {
+                        it.copy(video = resolvedVideo, etag = "", bytes = 0L, total = -1L)
+                    }
                 }!!
             }
             val file = partial(id)

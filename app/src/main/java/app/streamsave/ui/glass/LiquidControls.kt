@@ -1,6 +1,5 @@
 package app.streamsave.ui.glass
 
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -13,7 +12,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -49,6 +48,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
@@ -96,21 +96,23 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import app.streamsave.data.LiquidGlassMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberBackdrop
@@ -129,6 +131,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Composable
 fun GlassText(
@@ -136,13 +139,20 @@ fun GlassText(
     modifier: Modifier = Modifier,
     style: TextStyle = GlassTypography.body,
     color: Color = LocalGlassPalette.current.onSurface,
+    textAlign: TextAlign = TextAlign.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
+    val activeFont = LocalGlassFontFamily.current
+    val resolvedStyle = if (style.fontFamily != null) {
+        style.copy(color = color, textAlign = textAlign)
+    } else {
+        style.copy(color = color, fontFamily = activeFont, textAlign = textAlign)
+    }
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.copy(color = color),
+        style = resolvedStyle,
         maxLines = maxLines,
         overflow = overflow,
     )
@@ -165,8 +175,7 @@ fun GlassIcon(
 }
 
 /**
- * Clean Apple iOS 26 Grouped Surface Card (#FFFFFF light / #1C1C1E dark).
- * Zero backdrop shader stacking on static list content -> silky 120fps scrolling and crisp typography.
+ * Clean Apple iOS 26 Grouped Surface Card adapting seamlessly to Light / Dark / Pure Black / Tinted.
  */
 @Composable
 fun GroupedCard(
@@ -238,15 +247,187 @@ fun InsetDivider(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Grouped section header matching iOS / FlClash grouped settings & Theme sections.
+ */
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalGlassPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (icon != null) {
+                GlassIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.onSurfaceSecondary,
+                )
+            }
+            GlassText(
+                text = title,
+                style = GlassTypography.subheadlineMedium,
+                color = palette.onSurfaceSecondary,
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+/**
+ * Circular Liquid Glass icon button (Back `←`, Reset `↺`, etc.) with bilalgursen `glassPullPress`
+ * and `drawBackdrop` adapting across `NONE` / `STANDARD` / `ULTRA`.
+ */
+@Composable
+fun LiquidIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalGlassPalette.current.onSurface,
+    size: Dp = 42.dp,
+    iconSize: Dp = 20.dp,
+    backdrop: Backdrop? = null,
+    useGlassSurface: Boolean = true,
+) {
+    val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val highlight = remember(scope) { InteractiveHighlight(scope) }
+    val isLight = !palette.dark
+
+    val surfaceMod = if (useGlassSurface && backdrop != null && glassMode != LiquidGlassMode.NONE) {
+        val isUltra = glassMode == LiquidGlassMode.ULTRA
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { Capsule() },
+            effects = {
+                if (isUltra) vibrancy()
+                blur((if (isUltra) 10f else 7f).dp.toPx())
+                lens((if (isUltra) 12f else 8f).dp.toPx(), (if (isUltra) 18f else 12f).dp.toPx())
+            },
+            highlight = { Highlight.Default.copy(alpha = if (isLight) 0.72f else 0.45f) },
+            shadow = {
+                Shadow(
+                    radius = 12.dp,
+                    offset = DpOffset(0.dp, 4.dp),
+                    color = Color.Black,
+                    alpha = if (isLight) 0.08f else 0.34f,
+                )
+            },
+            onDrawSurface = { drawRect(palette.dockSurface) },
+        )
+    } else if (useGlassSurface) {
+        Modifier
+            .clip(GlassShapes.capsule)
+            .background(palette.card)
+            .border(0.75.dp, palette.cardBorder, GlassShapes.capsule)
+    } else {
+        Modifier
+            .clip(GlassShapes.capsule)
+            .background(Color.Transparent)
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .glassPullPress(enabled = true)
+            .then(surfaceMod)
+            .then(highlight.modifier.then(highlight.gestureModifier))
+            .semantics {
+                this.role = Role.Button
+                this.contentDescription = contentDescription
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassIcon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            tint = tint,
+        )
+    }
+}
+
+/**
+ * Floating Liquid Glass subpage header bar matching the screenshots (`←  主题` / `←  关于` / `←  免责声明`),
+ * letting scrolling content glide smoothly beneath the circular Liquid Glass back button.
+ */
+@Composable
+fun LiquidSubpageTopBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    backContentDescription: String = "返回",
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalGlassPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to palette.background,
+                    0.52f to palette.background.copy(alpha = 0.94f),
+                    0.82f to palette.background.copy(alpha = 0.68f),
+                    1.0f to Color.Transparent,
+                ),
+            )
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LiquidIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = backContentDescription,
+                onClick = onBack,
+                backdrop = backdrop,
+            )
+            GlassText(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = GlassTypography.title2,
+                color = palette.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            trailing?.invoke()
+        }
+    }
+}
+
 enum class GlassButtonStyle { PRIMARY, SECONDARY, DESTRUCTIVE, ALERT_DESTRUCTIVE }
 
 /**
  * bilalgursen/liquid-glass `GlassButton` port:
- * - Swells gently on press (`PRESS_SCALE`, `omega=16, zeta=0.6`) and stretches rubber-band style
- *   toward a held finger (`PULL`), snapping back cleanly on release.
- * - Internal touch bloom (`LIGHT` via `InteractiveHighlight`).
- * - Smooth `GlassSwap` label/icon transition (`cubic-bezier(0.2, 0.8, 0.2, 1)`) so state text changes
- *   never cut abruptly.
+ * Swells gently on press (`PRESS_SCALE`, `omega=16, zeta=0.6`), stretches rubber-band style toward
+ * a held finger (`PULL`), blooms internally (`LIGHT`), and swaps labels via `GlassSwap`.
  */
 @Composable
 fun LiquidButton(
@@ -346,13 +527,6 @@ fun LiquidButton(
 
 enum class LiquidActionState { IDLE, PENDING, SUCCESS }
 
-/**
- * 1:1 port of bilalgursen/liquid-glass `GlassActionButton` (`glass-action-button.tsx`):
- * - IDLE: `[ 下载到相册 ]  ( ↓ )` — main pill + separate circular trailing glass droplet!
- * - PENDING: the trailing droplet smoothly merges into the main pill (`300ms cubic-bezier(0.2, 0.8, 0.2, 1)`),
- *   the icon crossfades into a live spinner, and the label smoothly swaps.
- * - SUCCESS: stays merged, a checkmark draws itself in over 540ms (`glass-draw`), and the pill nods gently.
- */
 @Composable
 fun LiquidActionButton(
     text: String,
@@ -405,7 +579,6 @@ fun LiquidActionButton(
         animationSpec = tween(durationMillis = 540, easing = LiquidGlassEasings.OutQuint),
         label = "action_check",
     )
-    // Gentle nod pulse when landing in SUCCESS (`GlassLayer.pulse`)
     val pulseScale = remember { Animatable(1f) }
     LaunchedEffect(state) {
         if (state == LiquidActionState.SUCCESS) {
@@ -436,7 +609,6 @@ fun LiquidActionButton(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Main body pill (expands cleanly into full unified pill as droplet merges in!)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -470,7 +642,6 @@ fun LiquidActionButton(
                     )
                 }
 
-                // Merged trailing icon slot (fades & slides smoothly in when droplet merges!)
                 AnimatedVisibility(
                     visible = merged,
                     enter = fadeIn(swapSpec) + scaleIn(swapSpec, initialScale = 0.55f),
@@ -485,8 +656,6 @@ fun LiquidActionButton(
             }
         }
 
-        // Trailing circular glass droplet (`data-glass-drop`) that separates cleanly at idle
-        // and smoothly melts into the main pill on press!
         val dropletWidth = (height * apartProgress.coerceIn(0f, 1.06f)).coerceAtLeast(0.dp)
         if (gapDp > 0.5.dp) {
             Spacer(Modifier.width(gapDp))
@@ -557,8 +726,9 @@ fun LiquidBadge(
     onClick: (() -> Unit)? = null,
 ) {
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val haptic = LocalHapticFeedback.current
-    val isGlass = backdrop != null
+    val isGlass = backdrop != null && glassMode != LiquidGlassMode.NONE
     val animatedDotColor = if (dotColor != null) {
         animateColorAsState(dotColor, tween(260, easing = LiquidGlassEasings.OutQuint), label = "badge_dot").value
     } else {
@@ -570,24 +740,34 @@ fun LiquidBadge(
         label = "badge_rot",
     )
 
-    val surfaceMod = if (isGlass) {
-        Modifier.drawBackdrop(
-            backdrop = backdrop,
-            shape = { Capsule() },
-            effects = {
-                vibrancy()
-                blur(6.dp.toPx())
-                lens(10.dp.toPx(), 16.dp.toPx())
-            },
-            highlight = { Highlight.Default.copy(alpha = 0.65f) },
-            onDrawSurface = {
-                drawRect(if (palette.dark) Color(0x661C1C1E) else Color(0x88FFFFFF))
-            },
-        )
-    } else {
-        Modifier
-            .clip(GlassShapes.capsule)
-            .background(palette.secondaryFill)
+    val surfaceMod = when {
+        isGlass -> {
+            val isUltra = glassMode == LiquidGlassMode.ULTRA
+            Modifier.drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    if (isUltra) vibrancy()
+                    blur((if (isUltra) 6f else 5f).dp.toPx())
+                    lens((if (isUltra) 10f else 7f).dp.toPx(), (if (isUltra) 16f else 11f).dp.toPx())
+                },
+                highlight = { Highlight.Default.copy(alpha = 0.65f) },
+                onDrawSurface = {
+                    drawRect(if (palette.dark) Color(0x661C1C1E) else Color(0x88FFFFFF))
+                },
+            )
+        }
+        backdrop != null -> {
+            Modifier
+                .clip(GlassShapes.capsule)
+                .background(if (palette.dark) Color(0xCC1C1C1E) else Color(0xDDFFFFFF))
+                .border(0.6.dp, palette.cardBorder, GlassShapes.capsule)
+        }
+        else -> {
+            Modifier
+                .clip(GlassShapes.capsule)
+                .background(palette.secondaryFill)
+        }
     }
 
     Row(
@@ -649,13 +829,6 @@ fun LiquidBadge(
     }
 }
 
-/**
- * bilalgursen/liquid-glass `GlassInput` port:
- * - Clean recessed text well with animated blue focus ring.
- * - Clear `( × )` droplet pinches off cleanly (`300ms cubic-bezier(0.2, 0.8, 0.2, 1)`, scale `0.4 -> 1.0`,
- *   soft blur clear) when text is present and melts back in `150ms` when cleared!
- * - Plays `INPUT_SHAKE` (`[0, -3dp, 3dp, -3dp, 3dp, 0]` over 200ms) whenever `shakeTrigger` changes to non-empty!
- */
 @Composable
 fun LiquidTextField(
     value: String,
@@ -669,6 +842,7 @@ fun LiquidTextField(
     shakeTrigger: Any? = null,
 ) {
     val palette = LocalGlassPalette.current
+    val activeFont = LocalGlassFontFamily.current
     val density = LocalDensity.current
     var focused by remember { mutableStateOf(false) }
     val focusAlpha by animateFloatAsState(
@@ -677,7 +851,6 @@ fun LiquidTextField(
         label = "input_focus",
     )
 
-    // Exact `GlassInput` `INPUT_SHAKE`: 5 steps of 40ms easeIn = 200ms total
     val shakeX = remember { Animatable(0f) }
     LaunchedEffect(shakeTrigger) {
         val shouldShake = when (shakeTrigger) {
@@ -723,7 +896,7 @@ fun LiquidTextField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { focused = it.isFocused },
-                    textStyle = GlassTypography.body.copy(color = palette.onSurface),
+                    textStyle = GlassTypography.body.copy(color = palette.onSurface, fontFamily = activeFont),
                     cursorBrush = SolidColor(palette.primary),
                     maxLines = maxLines,
                     keyboardOptions = keyboardOptions,
@@ -776,14 +949,8 @@ fun LiquidTextField(
 }
 
 /**
- * 1:1 port of bilalgursen/liquid-glass `GlassTabs` + `GlassLens` (`glass-lens.tsx`):
- * - Uses the exact same zero-outer-alpha `drawBackdrop` architecture as `LiquidBottomBar`:
- *   NO outer `.graphicsLayer { alpha }` wrapper around `drawBackdrop` -> the `RoundedCornerShape(50)`
- *   pill clip stays hardware-locked at 100% on EVERY single frame (zero rectangular flash on enter/exit!).
- * - Uses a stable `CanvasBackdrop` reading `rememberUpdatedState(palette.card)` so Light <-> Dark
- *   color transitions NEVER recreate the backdrop or invalidate the draw cache mid-slide.
- * - Uses exact `SPRINGS.slide` (`omega=14, zeta=0.75`), `SPRINGS.drag` (`omega=40, zeta=0.999`),
- *   and `SPRINGS.press` (`omega=16, zeta=0.6`), staying crystal clear until within 6% of target!
+ * 1:1 port of bilalgursen/liquid-glass `GlassTabs` + `GlassLens` (`glass-lens.tsx`),
+ * adapting smoothly across all 3 `LiquidGlassMode` tiers (`NONE`, `STANDARD`, `ULTRA`).
  */
 @Composable
 fun LiquidSegmentedControl(
@@ -791,9 +958,11 @@ fun LiquidSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    accentThumb: Boolean = false,
 ) {
     if (options.isEmpty()) return
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -804,13 +973,15 @@ fun LiquidSegmentedControl(
     val scope = rememberCoroutineScope()
     var currentIndex by remember { mutableIntStateOf(clampedSelected) }
 
-    // Stable Backdrop references: never recreated during Light <-> Dark animated palette updates!
     val currentCardColor = rememberUpdatedState(palette.card)
     val cardDraw = remember { { drawScope: androidx.compose.ui.graphics.drawscope.DrawScope -> drawScope.drawRect(currentCardColor.value) } }
     val cardBackdrop = rememberCanvasBackdrop { cardDraw(this) }
     val lensBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedBackdrop(cardBackdrop, lensBackdrop)
     val pillShape = remember { RoundedCornerShape(50) }
+
+    val restingThumbColor = if (accentThumb) palette.primary else palette.segmentThumb
+    val activeLabelColor = if (accentThumb) palette.onPrimary else palette.onSurface
 
     BoxWithConstraints(
         modifier = modifier
@@ -908,10 +1079,6 @@ fun LiquidSegmentedControl(
             }
         }
 
-        // Reusable track + labels layer:
-        // - Visible Layer 1 shows the flat resting pill behind labels (`restingAlpha = 1 - p`).
-        // - Hidden Layer 2 (`lensBackdrop`) feeds the persistent `drawBackdrop` lens so at `p = 0` it
-        //   passes through the exact resting pill+text seamlessly and at `p > 0` refracts clear labels!
         @Composable
         fun TrackAndLabels(
             interactive: Boolean,
@@ -925,7 +1092,6 @@ fun LiquidSegmentedControl(
                     .background(palette.trackFill),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                // Resting elevated capsule behind text (fades smoothly out as clear lens lifts)
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 3.dp)
@@ -933,10 +1099,19 @@ fun LiquidSegmentedControl(
                             translationX =
                                 if (isLtr) dragAnim.value * segWidth
                                 else size.width - (dragAnim.value + 1f) * segWidth
-                            alpha = (1f - dragAnim.pressProgress).coerceIn(0f, 1f)
+                            alpha = if (glassMode == LiquidGlassMode.NONE) {
+                                1f
+                            } else {
+                                (1f - dragAnim.pressProgress).coerceIn(0f, 1f)
+                            }
+                            if (glassMode == LiquidGlassMode.NONE) {
+                                val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                                scaleX = lerp(1f, 1.03f, p)
+                                scaleY = lerp(1f, 1.04f, p)
+                            }
                         }
                         .clip(pillShape)
-                        .background(palette.segmentThumb)
+                        .background(restingThumbColor)
                         .height(38.dp)
                         .fillMaxWidth(1f / count),
                 )
@@ -951,7 +1126,7 @@ fun LiquidSegmentedControl(
                     options.forEachIndexed { idx, label ->
                         val isSelected = idx == clampedSelected
                         val activeMix = (1f - abs(dragAnim.value - idx)).coerceIn(0f, 1f)
-                        val labelColor = lerp(palette.onSurfaceSecondary, palette.onSurface, activeMix)
+                        val labelColor = lerp(palette.onSurfaceSecondary, activeLabelColor, activeMix)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -997,79 +1172,79 @@ fun LiquidSegmentedControl(
         // 1. Visible Base Track + Resting Pill + Labels
         TrackAndLabels(interactive = true, magnify = false)
 
-        // 2. Hidden backdrop copy (alpha 0f, semantics cleared, magnified labels) captured for the lifted glass lens
-        TrackAndLabels(
-            interactive = false,
-            magnify = true,
-            modifier = Modifier
-                .clearAndSetSemantics {}
-                .alpha(0f)
-                .layerBackdrop(lensBackdrop),
-        )
+        if (glassMode != LiquidGlassMode.NONE) {
+            val isUltra = glassMode == LiquidGlassMode.ULTRA
+            // 2. Hidden backdrop copy captured for the lifted glass lens
+            TrackAndLabels(
+                interactive = false,
+                magnify = isUltra,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .alpha(0f)
+                    .layerBackdrop(lensBackdrop),
+            )
 
-        // 3. Persistent Single Liquid Glass Lens (`alpha` is ALWAYS 1.0f -> ZERO HWUI rectangular clip loss!)
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 3.dp)
-                .graphicsLayer {
-                    translationX =
-                        if (isLtr) dragAnim.value * segWidth
-                        else size.width - (dragAnim.value + 1f) * segWidth
-                }
-                .drawBackdrop(
-                    backdrop = combinedBackdrop,
-                    shape = { pillShape },
-                    effects = {
-                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
-                        lens(
-                            9f.dp.toPx() * p,
-                            15f.dp.toPx() * p,
-                            chromaticAberration = true,
-                        )
-                    },
-                    highlight = {
-                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
-                        Highlight.Default.copy(alpha = p * if (isLightTheme) 0.92f else 0.78f)
-                    },
-                    shadow = {
-                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
-                        Shadow(
-                            radius = lerp(4f, 14f, p).dp,
-                            offset = DpOffset(0.dp, lerp(1.5f, 4.5f, p).dp),
-                            alpha = if (isLightTheme) lerp(0.06f, 0.14f, p) else p * 0.36f,
-                        )
-                    },
-                    innerShadow = {
-                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
-                        if (p > 0.02f) {
-                            InnerShadow(radius = 6.dp * p, alpha = p * 0.45f)
-                        } else {
-                            null
-                        }
-                    },
-                    layerBlock = {
-                        scaleX = dragAnim.scaleX.coerceAtLeast(1f)
-                        scaleY = dragAnim.scaleY.coerceAtLeast(1f)
-                    },
-                    onDrawSurface = {
-                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
-                        if (p > 0.005f) {
-                            drawRect(Color.White.copy(alpha = if (isLightTheme) 0.10f * p else 0.05f * p))
-                        }
-                    },
-                )
-                .height(38.dp)
-                .fillMaxWidth(1f / count),
-        )
+            // 3. Persistent Single Liquid Glass Lens
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 3.dp)
+                    .graphicsLayer {
+                        translationX =
+                            if (isLtr) dragAnim.value * segWidth
+                            else size.width - (dragAnim.value + 1f) * segWidth
+                    }
+                    .drawBackdrop(
+                        backdrop = combinedBackdrop,
+                        shape = { pillShape },
+                        effects = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            lens(
+                                (if (isUltra) 9f else 6f).dp.toPx() * p,
+                                (if (isUltra) 15f else 10f).dp.toPx() * p,
+                                chromaticAberration = isUltra,
+                            )
+                        },
+                        highlight = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            Highlight.Default.copy(alpha = p * if (isLightTheme) 0.92f else 0.78f)
+                        },
+                        shadow = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            Shadow(
+                                radius = lerp(4f, 14f, p).dp,
+                                offset = DpOffset(0.dp, lerp(1.5f, 4.5f, p).dp),
+                                alpha = if (isLightTheme) lerp(0.06f, 0.14f, p) else p * 0.36f,
+                            )
+                        },
+                        innerShadow = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            if (p > 0.02f) {
+                                InnerShadow(radius = 6.dp * p, alpha = p * 0.45f)
+                            } else {
+                                null
+                            }
+                        },
+                        layerBlock = {
+                            scaleX = dragAnim.scaleX.coerceAtLeast(1f)
+                            scaleY = dragAnim.scaleY.coerceAtLeast(1f)
+                        },
+                        onDrawSurface = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            if (p > 0.005f) {
+                                drawRect(Color.White.copy(alpha = if (isLightTheme) 0.10f * p else 0.05f * p))
+                            }
+                        },
+                    )
+                    .height(38.dp)
+                    .fillMaxWidth(1f / count),
+            )
+        }
     }
 }
 
 /**
- * 1:1 port of bilalgursen/liquid-glass `Switch` (`controls/Switch.tsx`):
- * - Uses exact `Switch.tsx` spring constants: tap/release `omega=15, zeta=0.70`, drag `omega=40, zeta=1.0`,
- *   press lens swell `SPRINGS.press` (`omega=16, zeta=0.6`, `lensScale=1.48`), stays clear while
- *   `abs(pos - target) > 0.08`, then settles cleanly into the opaque white pill!
- * - Exact `64.dp × 28.dp` capsule track + `40.dp × 24.dp` thumb centered at `y = 0` (`2.dp` uniform inset).
+ * 1:1 port of bilalgursen/liquid-glass `Switch` (`controls/Switch.tsx`),
+ * tinted by `palette.primary` and adapting cleanly across `NONE` / `STANDARD` / `ULTRA`.
  */
 @Composable
 fun LiquidSwitch(
@@ -1078,18 +1253,22 @@ fun LiquidSwitch(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val isLightTheme = !palette.dark
 
-    val accentColor = palette.success
+    val accentColor = palette.primary
     val offTrackColor = if (isLightTheme) Color(0xFF787878).copy(alpha = 0.22f) else Color(0xFF787880).copy(alpha = 0.38f)
 
     val dragWidth = with(density) { 20f.dp.toPx() }
     val animationScope = rememberCoroutineScope()
     var didDrag by remember { mutableStateOf(false) }
     var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+
+    val currentChecked by rememberUpdatedState(checked)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
     val dampedDragAnimation = remember(animationScope) {
         DampedDragAnimation(
@@ -1109,12 +1288,12 @@ fun LiquidSwitch(
                 if (didDrag) {
                     fraction = if (targetValue >= 0.5f) 1f else 0f
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(fraction == 1f)
+                    currentOnCheckedChange(fraction == 1f)
                     didDrag = false
                 } else {
-                    fraction = if (checked) 0f else 1f
+                    fraction = if (currentChecked) 0f else 1f
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(fraction == 1f)
+                    currentOnCheckedChange(fraction == 1f)
                 }
             },
             onDrag = { _, dragAmount ->
@@ -1154,7 +1333,16 @@ fun LiquidSwitch(
     val pillShape = remember { RoundedCornerShape(50) }
 
     Box(
-        modifier = modifier,
+        modifier = modifier.semantics {
+            role = Role.Switch
+            onClick {
+                val next = !currentChecked
+                fraction = if (next) 1f else 0f
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                currentOnCheckedChange(next)
+                true
+            }
+        },
         contentAlignment = Alignment.CenterStart,
     ) {
         // Track (64×28dp)
@@ -1168,74 +1356,332 @@ fun LiquidSwitch(
                 .size(64.dp, 28.dp),
         )
 
-        // Thumb (40×24dp, exact 2dp inset all around, y = 0 centered automatically!)
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    val v = dampedDragAnimation.value
-                    val pad = 2f.dp.toPx()
-                    translationX =
-                        if (isLtr) lerp(pad, pad + dragWidth, v)
-                        else lerp(-pad, -(pad + dragWidth), v)
-                }
-                .semantics { role = Role.Switch }
-                .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(
-                        cardBackdrop,
-                        rememberBackdrop(trackBackdrop) { drawBackdrop ->
+        if (glassMode == LiquidGlassMode.NONE) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val v = dampedDragAnimation.value
+                        val pad = 2f.dp.toPx()
+                        translationX =
+                            if (isLtr) lerp(pad, pad + dragWidth, v)
+                            else lerp(-pad, -(pad + dragWidth), v)
+                        val p = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                        scaleX = lerp(1f, 1.08f, p)
+                        scaleY = lerp(1f, 1.06f, p)
+                    }
+                    .then(dampedDragAnimation.modifier)
+                    .shadow(3.dp, pillShape, ambientColor = Color.Black.copy(alpha = 0.14f))
+                    .clip(pillShape)
+                    .background(Color.White)
+                    .size(40.dp, 24.dp),
+            )
+        } else {
+            val isUltra = glassMode == LiquidGlassMode.ULTRA
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val v = dampedDragAnimation.value
+                        val pad = 2f.dp.toPx()
+                        translationX =
+                            if (isLtr) lerp(pad, pad + dragWidth, v)
+                            else lerp(-pad, -(pad + dragWidth), v)
+                    }
+                    .then(dampedDragAnimation.modifier)
+                    .drawBackdrop(
+                        backdrop = rememberCombinedBackdrop(
+                            cardBackdrop,
+                            rememberBackdrop(trackBackdrop) { drawBackdrop ->
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                val sx = lerp(2f / 3f, 0.78f, progress)
+                                val sy = lerp(0f, 0.78f, progress)
+                                scale(sx, sy) { drawBackdrop() }
+                            },
+                        ),
+                        shape = { pillShape },
+                        effects = {
                             val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                            val sx = lerp(2f / 3f, 0.78f, progress)
-                            val sy = lerp(0f, 0.78f, progress)
-                            scale(sx, sy) { drawBackdrop() }
+                            blur(6f.dp.toPx() * (1f - progress))
+                            lens(
+                                (if (isUltra) 5f else 3.5f).dp.toPx() * progress,
+                                (if (isUltra) 11f else 8f).dp.toPx() * progress,
+                                chromaticAberration = isUltra,
+                            )
                         },
-                    ),
-                    shape = { pillShape },
-                    effects = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        blur(6f.dp.toPx() * (1f - progress))
-                        lens(
-                            5f.dp.toPx() * progress,
-                            11f.dp.toPx() * progress,
-                            chromaticAberration = true,
-                        )
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        Highlight.Ambient.copy(
-                            width = Highlight.Ambient.width / 1.5f,
-                            blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                            alpha = progress,
-                        )
-                    },
-                    shadow = {
-                        Shadow(
-                            radius = 4.dp,
-                            offset = DpOffset(0.dp, 1.dp),
-                            color = Color.Black,
-                            alpha = 0.10f,
-                        )
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        InnerShadow(radius = 4.dp * progress, alpha = progress * 0.7f)
-                    },
-                    layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                    },
-                    onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        drawRect(Color.White.copy(alpha = 1f - progress))
-                    },
-                )
-                .size(40.dp, 24.dp),
-        )
+                        highlight = {
+                            val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                            Highlight.Ambient.copy(
+                                width = Highlight.Ambient.width / 1.5f,
+                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                                alpha = progress,
+                            )
+                        },
+                        shadow = {
+                            Shadow(
+                                radius = 4.dp,
+                                offset = DpOffset(0.dp, 1.dp),
+                                color = Color.Black,
+                                alpha = 0.10f,
+                            )
+                        },
+                        innerShadow = {
+                            val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                            InnerShadow(radius = 4.dp * progress, alpha = progress * 0.7f)
+                        },
+                        layerBlock = {
+                            scaleX = dampedDragAnimation.scaleX
+                            scaleY = dampedDragAnimation.scaleY
+                        },
+                        onDrawSurface = {
+                            val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                            drawRect(Color.White.copy(alpha = 1f - progress))
+                        },
+                    )
+                    .size(40.dp, 24.dp),
+            )
+        }
     }
 }
 
 /**
- * Refined Apple iOS 26 soft-tinted squircle icon badge for section headers and inset rows.
+ * 1:1 bilalgursen/liquid-glass `RangeSlider` port with discrete tick dots (for Text Scale 80%-140%):
+ * - Resting: crisp vertical glass pill handle sliding across a rounded dotted capsule track.
+ * - Pressed/Dragged: swells smoothly via `SpringConfig.Press` (`omega=16, zeta=0.6`) and clears frost
+ *   into a transparent refracting Liquid Glass droplet lens (`pressedLens()`), tracking the finger 1:1
+ *   with haptic tick feedback on every discrete stop crossing!
+ */
+@Composable
+fun LiquidSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0.80f..1.40f,
+    divisions: Int = 12,
+    enabled: Boolean = true,
+    onValueChangeFinished: () -> Unit = {},
+) {
+    val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val isLightTheme = !palette.dark
+    val scope = rememberCoroutineScope()
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-4f)
+    val initialFrac = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentEnabled by rememberUpdatedState(enabled)
+
+    val dragAnim = remember(scope) {
+        DampedDragAnimation(
+            animationScope = scope,
+            initialValue = initialFrac,
+            valueRange = 0f..1f,
+            visibilityThreshold = 0.001f,
+            initialScale = 1f,
+            pressedScaleX = 1.42f,
+            pressedScaleY = 1.18f,
+            slideSpring = SpringConfig.Slide,
+            dragSpring = SpringConfig.Drag,
+            pressSpring = SpringConfig.Press,
+            travelSettleFraction = 0.05f,
+        )
+    }
+
+    LaunchedEffect(initialFrac) {
+        if (abs(dragAnim.targetValue - initialFrac) > 0.002f) {
+            dragAnim.animateToValue(initialFrac)
+        }
+    }
+
+    val currentCardColor = rememberUpdatedState(palette.card)
+    val cardDraw = remember { { drawScope: androidx.compose.ui.graphics.drawscope.DrawScope -> drawScope.drawRect(currentCardColor.value) } }
+    val cardBackdrop = rememberCanvasBackdrop { cardDraw(this) }
+    val trackBackdrop = rememberLayerBackdrop()
+    val pillShape = remember { RoundedCornerShape(50) }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .alpha(if (enabled) 1f else 0.52f),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val thumbRestW = 14.dp
+        val thumbRestH = 32.dp
+        val thumbHalfPx = with(density) { (thumbRestW / 2).toPx() }
+        val usableWidthPx = (constraints.maxWidth.toFloat() - thumbHalfPx * 2f).coerceAtLeast(1f)
+
+        fun snapFraction(rawFrac: Float): Float {
+            val clamped = rawFrac.coerceIn(0f, 1f)
+            return if (divisions > 0) {
+                (clamped * divisions).roundToInt().toFloat() / divisions.toFloat()
+            } else {
+                clamped
+            }
+        }
+
+        val gestureMod = Modifier.pointerInput(usableWidthPx, divisions, valueRange) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (!currentEnabled) return@awaitEachGesture
+                dragAnim.press()
+                var lastStep = (snapFraction(((down.position.x - thumbHalfPx) / usableWidthPx)) * divisions).roundToInt()
+
+                fun emitAt(xPx: Float) {
+                    val rawFrac = ((xPx - thumbHalfPx) / usableWidthPx).coerceIn(0f, 1f)
+                    val snapped = snapFraction(rawFrac)
+                    val stepIdx = (snapped * divisions).roundToInt()
+                    if (stepIdx != lastStep) {
+                        lastStep = stepIdx
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    dragAnim.updateValue(snapped)
+                    currentOnValueChange(valueRange.start + snapped * span)
+                }
+
+                emitAt(down.position.x)
+                val pid = down.id
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull { it.id == pid } ?: break
+                    if (ch.changedToUpIgnoreConsumed() || !ch.pressed) break
+                    ch.consume()
+                    emitAt(ch.position.x)
+                }
+                dragAnim.release()
+                currentOnFinished()
+            }
+        }
+
+        // Rounded dotted capsule track (20dp tall matching screenshot proportions)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(20.dp)
+                .layerBackdrop(trackBackdrop)
+                .then(gestureMod),
+        ) {
+            val h = size.height
+            val r = h / 2f
+            val trackLeft = thumbHalfPx
+            val trackRight = size.width - thumbHalfPx
+            val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
+            val thumbCenterX = trackLeft + dragAnim.value.coerceIn(0f, 1f) * trackW
+
+            // Full recessed track pill
+            drawRoundRect(
+                color = palette.trackFill,
+                topLeft = Offset(0f, 0f),
+                size = Size(size.width, h),
+                cornerRadius = CornerRadius(r, r),
+            )
+
+            // Active filled track segment up to thumb
+            val activeW = (thumbCenterX - 0f).coerceIn(h * 0.6f, size.width)
+            drawRoundRect(
+                color = if (enabled) palette.primary.copy(alpha = if (palette.dark) 0.42f else 0.30f)
+                else palette.onSurfaceTertiary.copy(alpha = 0.25f),
+                topLeft = Offset(0f, 0f),
+                size = Size(activeW, h),
+                cornerRadius = CornerRadius(r, r),
+            )
+
+            // Discrete tick dots along all stops
+            if (divisions > 0) {
+                val dotR = 2.1.dp.toPx()
+                for (i in 0..divisions) {
+                    val frac = i.toFloat() / divisions.toFloat()
+                    val cx = trackLeft + frac * trackW
+                    if (abs(cx - thumbCenterX) < 10.dp.toPx()) continue
+                    val passed = frac <= dragAnim.value
+                    val dotColor = if (passed) {
+                        palette.onSurface.copy(alpha = if (palette.dark) 0.55f else 0.45f)
+                    } else {
+                        palette.onSurfaceSecondary.copy(alpha = if (palette.dark) 0.65f else 0.55f)
+                    }
+                    drawCircle(color = dotColor, radius = dotR, center = Offset(cx, h / 2f))
+                }
+            }
+        }
+
+        // Sliding Liquid Glass Thumb Handle
+        val thumbOffsetX = dragAnim.value.coerceIn(0f, 1f) * usableWidthPx
+        if (glassMode == LiquidGlassMode.NONE) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = thumbOffsetX
+                        val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                        scaleX = lerp(1f, 1.20f, p)
+                        scaleY = lerp(1f, 1.08f, p)
+                    }
+                    .shadow(4.dp, pillShape, ambientColor = Color.Black.copy(alpha = 0.18f))
+                    .clip(pillShape)
+                    .background(if (enabled) Color.White else palette.onSurfaceSecondary)
+                    .border(0.6.dp, palette.cardBorder, pillShape)
+                    .size(thumbRestW, thumbRestH),
+            )
+        } else {
+            val isUltra = glassMode == LiquidGlassMode.ULTRA
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = thumbOffsetX
+                    }
+                    .drawBackdrop(
+                        backdrop = rememberCombinedBackdrop(cardBackdrop, trackBackdrop),
+                        shape = { pillShape },
+                        effects = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            blur(4.dp.toPx() * (1f - p))
+                            lens(
+                                (if (isUltra) 6f else 4f).dp.toPx() * p,
+                                (if (isUltra) 12f else 8f).dp.toPx() * p,
+                                chromaticAberration = isUltra,
+                            )
+                        },
+                        highlight = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            Highlight.Default.copy(alpha = lerp(0.35f, if (isLightTheme) 0.92f else 0.78f, p))
+                        },
+                        shadow = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            Shadow(
+                                radius = lerp(4f, 12f, p).dp,
+                                offset = DpOffset(0.dp, lerp(1.5f, 4f, p).dp),
+                                color = Color.Black,
+                                alpha = if (isLightTheme) lerp(0.14f, 0.22f, p) else lerp(0.28f, 0.48f, p),
+                            )
+                        },
+                        innerShadow = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            if (p > 0.02f) InnerShadow(radius = 5.dp * p, alpha = p * 0.6f) else null
+                        },
+                        layerBlock = {
+                            scaleX = dragAnim.scaleX
+                            scaleY = dragAnim.scaleY
+                        },
+                        onDrawSurface = {
+                            val p = dragAnim.pressProgress.coerceIn(0f, 1f)
+                            val restingFill = if (enabled) {
+                                Color.White
+                            } else {
+                                palette.onSurfaceSecondary
+                            }
+                            drawRect(restingFill.copy(alpha = lerp(0.96f, 0.14f, p)))
+                        },
+                    )
+                    .size(thumbRestW, thumbRestH),
+            )
+        }
+    }
+}
+
+/**
+ * Refined Apple iOS 26 / prism_ui icon badge supporting both:
+ * - `filledListIcons = true`: rich filled colored superellipse square (via `glyphTone` or soft tinted fill)
+ * - `filledListIcons = false`: crisp unboxed line/glyph icon
  */
 @Composable
 fun GlassIconBadge(
@@ -1244,21 +1690,47 @@ fun GlassIconBadge(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
     iconSize: Dp = 18.dp,
+    glyphTone: GlyphTone? = null,
+    respectFilledPreference: Boolean = false,
 ) {
     val palette = LocalGlassPalette.current
+    val filled = if (respectFilledPreference) LocalFilledListIcons.current else true
     val shape = if (size >= 44.dp) GlassShapes.md else GlassShapes.xs
+
+    if (!filled) {
+        Box(
+            modifier = modifier.size(size),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassIcon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize + 3.dp),
+                tint = palette.onSurfaceSecondary,
+            )
+        }
+        return
+    }
+
+    val (bgColor, fgColor) = if (glyphTone != null) {
+        val pair = palette.glyphFills.of(glyphTone)
+        pair.container to pair.content
+    } else {
+        tint.copy(alpha = if (palette.dark) 0.22f else 0.12f) to tint
+    }
+
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(tint.copy(alpha = if (palette.dark) 0.22f else 0.12f)),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         GlassIcon(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(iconSize),
-            tint = tint,
+            tint = fgColor,
         )
     }
 }
@@ -1270,11 +1742,16 @@ fun SettingsActionRow(
     trailingText: String? = null,
     icon: ImageVector? = null,
     iconTint: Color = LocalGlassPalette.current.primary,
+    glyphTone: GlyphTone? = null,
+    respectFilledPreference: Boolean = true,
+    trailingIcon: ImageVector? = Icons.Rounded.ChevronRight,
+    trailingContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
     val palette = LocalGlassPalette.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.tactilePress(enabled = true, pressedScale = 0.985f) else Modifier)
             .clip(GlassShapes.sm)
@@ -1294,24 +1771,41 @@ fun SettingsActionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) {
-            GlassIconBadge(icon = icon, tint = iconTint, size = 32.dp, iconSize = 17.dp)
+            GlassIconBadge(
+                icon = icon,
+                tint = iconTint,
+                size = 32.dp,
+                iconSize = 18.dp,
+                glyphTone = glyphTone,
+                respectFilledPreference = respectFilledPreference,
+            )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             GlassText(title, style = GlassTypography.bodyMedium, color = palette.onSurface)
             if (!subtitle.isNullOrBlank()) {
-                GlassText(subtitle, style = GlassTypography.footnote, color = palette.onSurfaceSecondary)
+                GlassText(
+                    text = subtitle,
+                    style = GlassTypography.footnote,
+                    color = palette.onSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        if (!trailingText.isNullOrBlank()) {
-            GlassText(trailingText, style = GlassTypography.subheadline, color = palette.onSurfaceSecondary)
-        }
-        if (onClick != null) {
-            GlassIcon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = palette.onSurfaceTertiary,
-            )
+        if (trailingContent != null) {
+            trailingContent()
+        } else {
+            if (!trailingText.isNullOrBlank()) {
+                GlassText(trailingText, style = GlassTypography.subheadline, color = palette.onSurfaceSecondary)
+            }
+            if (onClick != null && trailingIcon != null) {
+                GlassIcon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = palette.onSurfaceTertiary,
+                )
+            }
         }
     }
 }

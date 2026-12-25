@@ -1,8 +1,8 @@
 {
-  "version": "V2.1",
-  "title": "V2.1 原画质选择、单独音频下载与自动检查更新",
-  "changelog": "- 新增画质选择（支持原画/高清/标清等，自动默认选中真正原画质，下载网站与腾讯元宝双通道均支持）\n- 新增单独下载纯音频（M4A 原音质无损提取）与一键保存视频封面\n- 新增自动检查更新与手动检查更新按钮，支持国内镜像加速下载",
-  "downloadUrl": "https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.1/WeChat-Channels-Downloader-V2.1.apk",
-  "chinaDownloadUrl": "https://gh-proxy.com/https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.1/WeChat-Channels-Downloader-V2.1.apk",
+  "version": "V2.2",
+  "title": "V2.2 原画质 HDR 修复、Liquid Glass 主题系统与全新设置关于页",
+  "changelog": "- 修复腾讯元宝通道仅解析压缩流的问题，支持下载 1080p HDR 500MB+ 上传者原画视频\n- 全新「主题」设置页（100% 遵循 bilalgursen/liquid-glass 规范）：实时预览、主题模式、纯黑模式、动态与自定义主题色、4 种 HCT 配色风格（鲜明/氛围/柔和/单色）、悬浮/固定底栏、滑动/淡入动画、液态玻璃三档强度（无/标准/极致）、列表填充图标、字体选择与文本缩放\n- 重新整理分类「设置」与全新「关于」页面",
+  "downloadUrl": "https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.2/WeChat-Channels-Downloader-V2.2.apk",
+  "chinaDownloadUrl": "https://gh-proxy.com/https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/download/V2.2/WeChat-Channels-Downloader-V2.2.apk",
   "releasePageUrl": "https://github.com/nihaomaaa/WeChat-Channels-Downloader-for-Android/releases/latest"
 }

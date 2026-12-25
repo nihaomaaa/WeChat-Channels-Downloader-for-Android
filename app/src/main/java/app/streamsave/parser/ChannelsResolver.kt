@@ -12,7 +12,10 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Tencent preview links carrying their own token/eid; SPH links use PrivateVideoResolver. */
-class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
+class ChannelsResolver(
+    private val client: OkHttpClient,
+    private val masks: app.streamsave.download.PrefixMaskStore? = null,
+) : VideoResolver {
     override suspend fun resolve(source: String): VideoInfo = withContext(Dispatchers.IO) {
         val link = ShareLink.extract(source) ?: throw ResolveException("没有找到有效的视频号分享链接")
         val url = link.toHttpUrl()
@@ -20,7 +23,7 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
         val json = feed(url.queryParameter("eid")!!, url.queryParameter("token")!!)
         val base = parseFeed(json, link)
         val extra = extractFeedCandidates(json)
-        TencentStreamSpecs.enrich(base, client, explicitCandidates = extra)
+        TencentStreamSpecs.enrich(base, client, explicitCandidates = extra, masks = masks)
     }
 
     private fun feed(eid: String, token: String): JSONObject {
@@ -102,6 +105,10 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                 }
             }
 
+            fun extractDecodeKey(obj: JSONObject?): String =
+                obj?.optString("decodeKey").orEmpty().ifBlank { obj?.optString("decode_key").orEmpty() }
+
+            val feedDecodeKey = extractDecodeKey(feed)
             val rawUrl = feed.optString("videoUrl")
             if (rawUrl.isNotBlank() && isTencentMedia(rawUrl)) {
                 list.add(
@@ -111,6 +118,7 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                         hintLabel = "原画",
                         hintDetail = formatRes(feed).ifBlank { "原始流" },
                         priority = 95,
+                        decodeKey = feedDecodeKey,
                     ),
                 )
             }
@@ -125,6 +133,7 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                             url = u,
                             hintDetail = listOf(res, "H.265").filter { it.isNotBlank() }.joinToString(" · "),
                             priority = 85,
+                            decodeKey = extractDecodeKey(h265).ifBlank { feedDecodeKey },
                         ),
                     )
                 }
@@ -140,6 +149,7 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                             url = u,
                             hintDetail = listOf(res, "H.264").filter { it.isNotBlank() }.joinToString(" · "),
                             priority = 80,
+                            decodeKey = extractDecodeKey(h264).ifBlank { feedDecodeKey },
                         ),
                     )
                 }
@@ -159,6 +169,7 @@ class ChannelsResolver(private val client: OkHttpClient) : VideoResolver {
                                     url = specUrl,
                                     hintDetail = res,
                                     priority = 70,
+                                    decodeKey = extractDecodeKey(obj).ifBlank { feedDecodeKey },
                                 ),
                             )
                         }

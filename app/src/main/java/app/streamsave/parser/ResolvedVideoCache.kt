@@ -114,6 +114,7 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
         .put("sizeBytes", sizeBytes)
         .put("kind", kind.name)
         .put("extract", requiresAudioExtract)
+        .put("prefixId", prefixId)
 
     private fun JSONObject.toOption(): VideoOption? {
         val url = optString("url")
@@ -127,6 +128,7 @@ class ResolvedVideoCache(private val file: File? = null, private val now: () -> 
             sizeBytes = optLong("sizeBytes", -1L),
             kind = kind,
             requiresAudioExtract = optBoolean("extract", false),
+            prefixId = optString("prefixId", ""),
         )
     }
 

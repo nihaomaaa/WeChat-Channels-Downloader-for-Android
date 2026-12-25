@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -111,6 +112,7 @@ fun LiquidOnboardingOverlay(
     if (!mounted) return
 
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val isLight = !palette.dark
     val haptic = LocalHapticFeedback.current
 
@@ -165,20 +167,36 @@ fun LiquidOnboardingOverlay(
             .padding(horizontal = 20.dp, vertical = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
+        val onboardingCardMod = if (glassMode == app.streamsave.data.LiquidGlassMode.NONE) {
+            Modifier
+                .widthIn(max = 368.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    alpha = currentAlpha
+                    transformOrigin = TransformOrigin.Center
+                }
+                .clip(GlassShapes.alert)
+                .background(palette.card)
+                .border(0.75.dp, palette.cardBorder, GlassShapes.alert)
+        } else {
+            val isUltra = glassMode == app.streamsave.data.LiquidGlassMode.ULTRA
+            Modifier
                 .widthIn(max = 368.dp)
                 .fillMaxWidth()
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { GlassShapes.alert },
                     effects = {
-                        colorControls(
-                            brightness = if (isLight) 0.16f else 0f,
-                            saturation = 1.5f,
-                        )
-                        blur(if (isLight) 16.dp.toPx() else 10.dp.toPx())
-                        lens(20.dp.toPx(), 40.dp.toPx(), depthEffect = true)
+                        if (isUltra) {
+                            colorControls(
+                                brightness = if (isLight) 0.16f else 0f,
+                                saturation = 1.5f,
+                            )
+                        }
+                        blur((if (isLight) (if (isUltra) 16f else 12f) else (if (isUltra) 10f else 8f)).dp.toPx())
+                        lens((if (isUltra) 20f else 12f).dp.toPx(), (if (isUltra) 40f else 24f).dp.toPx(), depthEffect = isUltra)
                     },
                     highlight = { Highlight.Plain },
                     shadow = {
@@ -197,6 +215,9 @@ fun LiquidOnboardingOverlay(
                     },
                     onDrawSurface = { drawRect(palette.modalSurface) },
                 )
+        }
+        Column(
+            modifier = onboardingCardMod
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

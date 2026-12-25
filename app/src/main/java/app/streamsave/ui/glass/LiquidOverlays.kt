@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -56,11 +58,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import app.streamsave.data.LiquidGlassMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -98,13 +102,16 @@ fun LiquidPopoverMenu(
     anchorBounds: Rect,
     triggerLabel: String,
     triggerDotColor: Color? = null,
+    alignEnd: Boolean = false,
+    minWidthDp: Dp = 268.dp,
+    maxWidthDp: Dp = 324.dp,
     onDismiss: () -> Unit,
     items: List<PopoverMenuItem>,
 ) {
     val host = LocalGlassOverlayHost.current ?: return
     val currentDismiss by rememberUpdatedState(onDismiss)
 
-    LaunchedEffect(host, expanded, anchorBounds, triggerLabel, triggerDotColor, items) {
+    LaunchedEffect(host, expanded, anchorBounds, triggerLabel, triggerDotColor, alignEnd, minWidthDp, maxWidthDp, items) {
         if (expanded) {
             host.popoverSpec = PopoverOverlaySpec(
                 expanded = true,
@@ -112,6 +119,9 @@ fun LiquidPopoverMenu(
                 triggerLabel = triggerLabel,
                 triggerDotColor = triggerDotColor,
                 items = items,
+                alignEnd = alignEnd,
+                minWidthDp = minWidthDp,
+                maxWidthDp = maxWidthDp,
                 onDismiss = { currentDismiss() },
             )
         } else if (host.popoverSpec != null) {
@@ -200,11 +210,6 @@ fun LiquidOverlayHost(host: GlassOverlayHostState) {
 
 private data class AxisMorph(val mid: Float, val half: Float)
 
-/**
- * Exact bilalgursen/liquid-glass `glass-popup.tsx` `axis(c0, h0, c1, h1, e, s)` geometry:
- * leading edge runs on `e` and size runs on `s`, so the whole body smoothly throws itself out
- * of the trigger pill, slightly overshoots, and settles back onto the menu box.
- */
 private fun morphAxis(c0: Float, h0: Float, c1: Float, h1: Float, e: Float, s: Float): AxisMorph {
     val dh = h1 - h0
     val w = (abs(c1 - c0) / max(abs(dh), 1f)).coerceIn(0f, 1f)
@@ -214,17 +219,6 @@ private fun morphAxis(c0: Float, h0: Float, c1: Float, h1: Float, e: Float, s: F
     return AxisMorph(mid = mid, half = half)
 }
 
-/**
- * 1:1 port of bilalgursen/liquid-glass `GlassMenu` (`opening: 'grow'`, `MENU` in `engine.ts` +
- * `glass-popup.tsx`):
- * - Starts at the EXACT trigger pill rect & capsule radius, seamlessly grows via 5 independent
- *   analytical springs (`open`, `edgeA`, `sizeA`, `edgeX`, `sizeX`) into the full 24dp glass card.
- * - Trigger label softens & dissolves out (`0.01..0.14`) as glass leaves it; menu content glides
- *   into focus (`0.28..0.68`) with subtle zoom (`1.22 -> 1.0`) & blur clear (`8dp -> 0dp`), clipped
- *   inside the continuously morphing superellipse without ever re-wrapping a single line of text!
- * - Dismissing fades content out cleanly in 120ms (`MENU.closeFade`), then shrinks the glass right
- *   back box-to-box into the exact trigger pill and restores its label. Fully interruptible mid-flight!
- */
 @Composable
 private fun LiquidPopoverMenuBody(
     spec: PopoverOverlaySpec,
@@ -232,6 +226,7 @@ private fun LiquidPopoverMenuBody(
     onClosed: () -> Unit,
 ) {
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val backdrop = LocalPageBackdrop.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -260,7 +255,6 @@ private fun LiquidPopoverMenuBody(
             edgeXSpring.springTo(1f, SpringConfig.MenuReachAcross)
             sizeXSpring.springTo(1f, SpringConfig.MenuSizeAcross)
         } else {
-            // Closing: all springs run back together as one box-to-box motion (glass-popup.tsx line 1103)
             openSpring.springTo(0f, SpringConfig.MenuClose)
             edgeASpring.springTo(0f, SpringConfig.MenuClose)
             sizeASpring.springTo(0f, SpringConfig.MenuClose)
@@ -321,8 +315,8 @@ private fun LiquidPopoverMenuBody(
     val panelRadiusPx = with(density) { 24.dp.toPx() }
     val marginPx = with(density) { 20.dp.toPx() }
     val gapPx = with(density) { 8.dp.toPx() }
-    val minMenuWPx = with(density) { 268.dp.toPx().roundToInt() }
-    val maxMenuWPx = with(density) { 324.dp.toPx().roundToInt() }
+    val minMenuWPx = with(density) { spec.minWidthDp.toPx().roundToInt() }
+    val maxMenuWPx = with(density) { spec.maxWidthDp.toPx().roundToInt() }
 
     Box(
         modifier = Modifier
@@ -341,17 +335,15 @@ private fun LiquidPopoverMenuBody(
             Rect(marginPx, fallbackY, marginPx + with(density) { 160.dp.toPx() }, fallbackY + with(density) { 32.dp.toPx() })
         }
 
-        // Outer Layout determines exact target menu size on frame 0 and positions the morphing glass container
         Layout(
             modifier = Modifier.fillMaxSize(),
             content = {
-                // Single morphing glass container: its own bounds animate smoothly from anchor -> menu
-                // while inner content keeps fixed natural width (zero text re-wrapping!).
                 MorphingGlassSurface(
                     spec = spec,
                     anchor = anchor,
                     backdrop = backdrop,
                     palette = palette,
+                    glassMode = glassMode,
                     isLight = isLight,
                     openVal = openVal,
                     edgeAVal = edgeAVal,
@@ -382,6 +374,7 @@ private fun MorphingGlassSurface(
     anchor: Rect,
     backdrop: Backdrop,
     palette: GlassColorPalette,
+    glassMode: LiquidGlassMode,
     isLight: Boolean,
     openVal: Float,
     edgeAVal: Float,
@@ -391,14 +384,13 @@ private fun MorphingGlassSurface(
     contentAlpha: Float,
     panelRadiusPx: Float,
     marginPx: Float,
-    gapPx: Float,
+    @Suppress("UNUSED_PARAMETER") gapPx: Float,
     minMenuWPx: Int,
     maxMenuWPx: Int,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
 ) {
     val density = LocalDensity.current
 
-    // Compute morph box once we know the natural menu height inside a single Layout pass!
     var lastWidthPx by remember { mutableFloatStateOf(anchor.width) }
     var lastHeightPx by remember { mutableFloatStateOf(anchor.height) }
     var lastCornerPx by remember { mutableFloatStateOf(min(anchor.width, anchor.height) * 0.5f) }
@@ -406,7 +398,7 @@ private fun MorphingGlassSurface(
 
     val clampedOpen = openVal.coerceIn(0f, 1f)
     val labelAway = smoothStep(MenuMotionSpec.LabelFrom, MenuMotionSpec.LabelTo, clampedOpen)
-    val labelAlpha = (1f - labelAway).coerceIn(0f, 1f)
+    val labelAlpha = if (spec.triggerLabel.isNotBlank()) (1f - labelAway).coerceIn(0f, 1f) else 0f
     val labelBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && labelAway > 0.02f && labelAlpha > 0.02f) {
         (MenuMotionSpec.LabelBlurDp * labelAway).dp
     } else {
@@ -428,10 +420,10 @@ private fun MorphingGlassSurface(
     Layout(
         modifier = Modifier.fillMaxSize(),
         content = {
-            // Slot 0: Fixed-width Menu Column (measured ONCE at target size; never re-wraps!)
+            // Slot 0: Fixed-width Menu Column
             Column(
                 modifier = Modifier
-                    .widthIn(min = 268.dp, max = 324.dp)
+                    .widthIn(min = spec.minWidthDp, max = spec.maxWidthDp)
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -492,7 +484,7 @@ private fun MorphingGlassSurface(
                 }
             }
 
-            // Slot 1: Trigger Label Ghost (carries pill label cleanly out & back in!)
+            // Slot 1: Trigger Label Ghost
             Row(
                 modifier = Modifier
                     .graphicsLayer { alpha = labelAlpha }
@@ -526,52 +518,70 @@ private fun MorphingGlassSurface(
                 )
             }
 
-            // Slot 2: Morphing Liquid Glass Shell (draws true refracting backdrop + shadow + continuous squircle corners;
-            // state reads happen ONLY inside shape/shadow lambdas so 0 recompositions occur while animating!)
-            Box(
-                modifier = Modifier
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = {
-                            val rDp = with(density) { lastCornerPx.coerceAtLeast(1f).toDp() }
-                            RoundedRectangle(rDp, RoundedCornerStyle.Continuous)
-                        },
-                        effects = {
-                            val minDim = min(size.width, size.height)
+            // Slot 2: Morphing Liquid Glass Shell (adapts cleanly across NONE / STANDARD / ULTRA)
+            val shellShape = RoundedRectangle(
+                with(density) { lastCornerPx.coerceAtLeast(1f).toDp() },
+                RoundedCornerStyle.Continuous,
+            )
+            val shellModifier = if (glassMode == LiquidGlassMode.NONE) {
+                Modifier
+                    .shadow(
+                        elevation = lerp(4f, 18f, lastOutProgress).dp,
+                        shape = shellShape,
+                        ambientColor = Color.Black.copy(alpha = if (isLight) 0.14f else 0.45f),
+                        spotColor = Color.Black.copy(alpha = if (isLight) 0.16f else 0.48f),
+                    )
+                    .clip(shellShape)
+                    .background(palette.card)
+                    .border(0.75.dp, palette.cardBorder, shellShape)
+            } else {
+                val isUltra = glassMode == LiquidGlassMode.ULTRA
+                Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shape = {
+                        val rDp = with(density) { lastCornerPx.coerceAtLeast(1f).toDp() }
+                        RoundedRectangle(rDp, RoundedCornerStyle.Continuous)
+                    },
+                    effects = {
+                        val minDim = min(size.width, size.height)
+                        if (isUltra) {
                             colorControls(
                                 brightness = if (isLight) 0.14f else 0f,
                                 saturation = 1.45f,
                             )
-                            blur(if (isLight) 16.dp.toPx() else 11.dp.toPx())
-                            if (minDim > 8f) {
-                                val rH = min(16.dp.toPx(), minDim * 0.36f).coerceAtLeast(1f)
-                                val rA = min(30.dp.toPx(), minDim * 0.56f).coerceAtLeast(1f)
-                                lens(rH, rA, depthEffect = true)
-                            }
-                        },
-                        highlight = { Highlight.Default.copy(alpha = if (isLight) 0.85f else 0.55f) },
-                        shadow = {
-                            Shadow(
-                                radius = lerp(8f, 28f, lastOutProgress).dp,
-                                offset = DpOffset(0.dp, lerp(3f, 12f, lastOutProgress).dp),
-                                color = Color.Black,
-                                alpha = (if (isLight) 0.15f else 0.48f) * lerp(0.25f, 1f, lastOutProgress),
-                            )
-                        },
-                        onDrawSurface = { drawRect(palette.modalSurface) },
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
+                        }
+                        blur((if (isLight) (if (isUltra) 16f else 12f) else (if (isUltra) 11f else 8f)).dp.toPx())
+                        if (minDim > 8f) {
+                            val rH = min((if (isUltra) 16f else 11f).dp.toPx(), minDim * 0.36f).coerceAtLeast(1f)
+                            val rA = min((if (isUltra) 30f else 20f).dp.toPx(), minDim * 0.56f).coerceAtLeast(1f)
+                            lens(rH, rA, depthEffect = isUltra)
+                        }
+                    },
+                    highlight = { Highlight.Default.copy(alpha = if (isLight) 0.85f else 0.55f) },
+                    shadow = {
+                        Shadow(
+                            radius = lerp(8f, 28f, lastOutProgress).dp,
+                            offset = DpOffset(0.dp, lerp(3f, 12f, lastOutProgress).dp),
+                            color = Color.Black,
+                            alpha = (if (isLight) 0.15f else 0.48f) * lerp(0.25f, 1f, lastOutProgress),
+                        )
+                    },
+                    onDrawSurface = { drawRect(palette.modalSurface) },
+                )
+            }
+
+            Box(
+                modifier = shellModifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
             )
         },
     ) { measurables, constraints ->
         val screenW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // 1. Measure menu Column ONCE at natural size (never shrinks/wraps!)
         val safeMaxW = min(maxMenuWPx, (screenW - marginPx * 2f).roundToInt().coerceAtLeast(120))
         val safeMinW = min(minMenuWPx, safeMaxW)
         val menuPlaceable = measurables[0].measure(
@@ -580,9 +590,8 @@ private fun MorphingGlassSurface(
         val cW = menuPlaceable.width.toFloat()
         val cH = menuPlaceable.height.toFloat()
 
-        // 2. Place target menu edge-on-edge OVER the trigger pill (`OVER_EDGE` in glass-popup.tsx)
-        //    so the trigger pill itself seamlessly becomes the menu with zero empty gap above it!
-        val cLeft = anchor.left.coerceIn(marginPx, max(marginPx, screenW - marginPx - cW))
+        val rawLeft = if (spec.alignEnd) anchor.right - cW else anchor.left
+        val cLeft = rawLeft.coerceIn(marginPx, max(marginPx, screenW - marginPx - cW))
         val fitsBelow = anchor.top + cH <= screenH - marginPx
         val cTop = if (fitsBelow) {
             anchor.top.coerceAtLeast(marginPx)
@@ -597,7 +606,6 @@ private fun MorphingGlassSurface(
         val aHx = max(anchor.width * 0.5f, 1f)
         val aHy = max(anchor.height * 0.5f, 1f)
 
-        // 3. Exact bilalgursen `MENU` 5-spring morph box (`glass-popup.tsx` lines 697-710)
         val xMorph = morphAxis(aCx, aHx, cCx, cW * 0.5f, edgeXVal, sizeXVal)
         val yMorph = morphAxis(aCy, aHy, cCy, cH * 0.5f, edgeAVal, sizeAVal)
 
@@ -608,7 +616,6 @@ private fun MorphingGlassSurface(
         val curLeft = (xMorph.mid - curHx).roundToInt()
         val curTop = (yMorph.mid - curHy).roundToInt()
 
-        // 4. Exact bilalgursen corner radius morph (`glass-popup.tsx` lines 704-708)
         val minHalf = min(curHx, curHy)
         val ownR = lerp(min(aHx, aHy), min(panelRadiusPx, minHalf), clampedOpen)
         val roundR = min(minHalf, max(ownR, 2f * MenuMotionSpec.RoundFactor * minHalf))
@@ -623,7 +630,6 @@ private fun MorphingGlassSurface(
         lastCornerPx = curR
         lastOutProgress = outProg
 
-        // 5. Measure trigger label ghost & liquid glass shell at exact current morph dimensions
         val labelPlaceable = measurables[1].measure(
             Constraints(maxWidth = curW, maxHeight = curH),
         )
@@ -635,8 +641,6 @@ private fun MorphingGlassSurface(
         val contentX = cLeft.roundToInt()
         val contentY = cTop.roundToInt()
 
-        // Exact inverse-mapped clip box in menu's local space (`glass-popup.tsx` line 812) so menu
-        // items stay strictly clipped inside the growing/shrinking rounded glass at every frame!
         val z = contentZoom.coerceAtLeast(0.1f)
         val px = contentX + cW * 0.5f
         val py = contentY + cH * pivotY
@@ -660,17 +664,14 @@ private fun MorphingGlassSurface(
         }
 
         layout(constraints.maxWidth, constraints.maxHeight) {
-            // Draw liquid glass shell first
             glassPlaceable.place(curLeft, curTop)
 
-            // Draw trigger label ghost centered inside the shrinking/expanding pill
             if (labelAlpha > 0.01f) {
                 val lx = curLeft + ((curW - labelPlaceable.width) * 0.5f).roundToInt()
                 val ly = curTop + ((curH - labelPlaceable.height) * 0.5f).roundToInt()
                 labelPlaceable.place(lx, ly)
             }
 
-            // Draw menu content clipped strictly to the morphing glass rounded shape with zoom & blur!
             if (contentAlpha > 0.005f) {
                 menuPlaceable.placeWithLayer(contentX, contentY) {
                     alpha = contentAlpha
@@ -694,20 +695,13 @@ private fun MorphingGlassSurface(
     }
 }
 
-/**
- * 1:1 port of bilalgursen/liquid-glass `GlassDialog` (`glass-dialog.tsx`):
- * - Enter: scale `0.92 -> 1.0` on exact spring `omega = 16, zeta = 0.6` (gentle overshoot ~1.008 & settle),
- *   opacity `0 -> 1` in `200ms ease-out`, backdrop dim `0 -> 0.30` in `200ms ease-out`.
- * - Exit: stays mounted! Sinks `scale -> 0.97`, `opacity -> 0`, `dim -> 0` in exact
- *   `150ms cubic-bezier(0.23, 1, 0.32, 1)`, unmounting only once finished!
- * - Concentric Apple iOS 26 Alert geometry: `38.dp` outer corners (`14.dp` button inset + `24.dp` capsule radius).
- */
 @Composable
 private fun LiquidAlertDialogBody(
     spec: DialogOverlaySpec,
     onClosed: () -> Unit,
 ) {
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val isLight = !palette.dark
     val currentOnClosed by rememberUpdatedState(onClosed)
 
@@ -745,6 +739,62 @@ private fun LiquidAlertDialogBody(
     val currentDim = dimAnim.value.coerceIn(0f, 1f)
     val currentScale = scaleAnim.value
 
+    val dialogSurfaceModifier = if (glassMode == LiquidGlassMode.NONE) {
+        Modifier
+            .widthIn(max = 336.dp)
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = currentScale
+                scaleY = currentScale
+                alpha = currentAlpha
+                transformOrigin = TransformOrigin.Center
+            }
+            .shadow(
+                elevation = 24.dp,
+                shape = GlassShapes.alert,
+                ambientColor = Color.Black.copy(alpha = if (isLight) 0.16f else 0.50f),
+                spotColor = Color.Black.copy(alpha = if (isLight) 0.18f else 0.52f),
+            )
+            .clip(GlassShapes.alert)
+            .background(palette.card)
+            .border(0.75.dp, palette.cardBorder, GlassShapes.alert)
+    } else {
+        val isUltra = glassMode == LiquidGlassMode.ULTRA
+        Modifier
+            .widthIn(max = 336.dp)
+            .fillMaxWidth()
+            .drawBackdrop(
+                backdrop = spec.backdrop,
+                shape = { GlassShapes.alert },
+                effects = {
+                    if (isUltra) {
+                        colorControls(
+                            brightness = if (isLight) 0.16f else 0f,
+                            saturation = 1.5f,
+                        )
+                    }
+                    blur((if (isLight) (if (isUltra) 16f else 12f) else (if (isUltra) 10f else 8f)).dp.toPx())
+                    lens((if (isUltra) 20f else 12f).dp.toPx(), (if (isUltra) 40f else 24f).dp.toPx(), depthEffect = isUltra)
+                },
+                highlight = { Highlight.Plain },
+                shadow = {
+                    Shadow(
+                        radius = 32.dp,
+                        offset = DpOffset(0.dp, 14.dp),
+                        color = Color.Black,
+                        alpha = (if (isLight) 0.16f else 0.50f) * currentAlpha,
+                    )
+                },
+                layerBlock = {
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    alpha = currentAlpha
+                    transformOrigin = TransformOrigin.Center
+                },
+                onDrawSurface = { drawRect(palette.modalSurface) },
+            )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -759,37 +809,7 @@ private fun LiquidAlertDialogBody(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(max = 336.dp)
-                .fillMaxWidth()
-                .drawBackdrop(
-                    backdrop = spec.backdrop,
-                    shape = { GlassShapes.alert },
-                    effects = {
-                        colorControls(
-                            brightness = if (isLight) 0.16f else 0f,
-                            saturation = 1.5f,
-                        )
-                        blur(if (isLight) 16.dp.toPx() else 10.dp.toPx())
-                        lens(20.dp.toPx(), 40.dp.toPx(), depthEffect = true)
-                    },
-                    highlight = { Highlight.Plain },
-                    shadow = {
-                        Shadow(
-                            radius = 32.dp,
-                            offset = DpOffset(0.dp, 14.dp),
-                            color = Color.Black,
-                            alpha = (if (isLight) 0.16f else 0.50f) * currentAlpha,
-                        )
-                    },
-                    layerBlock = {
-                        scaleX = currentScale
-                        scaleY = currentScale
-                        alpha = currentAlpha
-                        transformOrigin = TransformOrigin.Center
-                    },
-                    onDrawSurface = { drawRect(palette.modalSurface) },
-                )
+            modifier = dialogSurfaceModifier
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -805,16 +825,18 @@ private fun LiquidAlertDialogBody(
             ) {
                 GlassText(
                     text = spec.title,
-                    style = GlassTypography.headline.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                    style = GlassTypography.headline.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
                     color = palette.onSurface,
                 )
-                GlassText(
-                    text = spec.message,
-                    style = GlassTypography.subheadline.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                    color = palette.onSurfaceSecondary,
-                )
+                if (spec.message.isNotBlank()) {
+                    GlassText(
+                        text = spec.message,
+                        style = GlassTypography.subheadline,
+                        color = palette.onSurfaceSecondary,
+                    )
+                }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

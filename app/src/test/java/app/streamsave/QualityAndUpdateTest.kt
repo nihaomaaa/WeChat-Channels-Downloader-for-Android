@@ -23,6 +23,12 @@ class QualityAndUpdateTest {
         assertTrue(!original.contains("X-snsvideoflag="))
         val swapped = TencentStreamSpecs.buildVariantUrl(sampleUrl, "xWT156")!!
         assertTrue(swapped.contains("X-snsvideoflag=xWT156"))
+
+        val patched = TencentStreamSpecs.patchBasedata(sampleUrl, targetField1 = 2L, clearField2 = false, stripFlag = true)!!
+        assertTrue(!patched.contains("X-snsvideoflag="))
+        val patchedSpecs = TencentStreamSpecs.decodeBasedataSpecs(patched)
+        assertTrue("Expected xWT113 preserved in $patchedSpecs", "xWT113" in patchedSpecs)
+        assertTrue("Expected xA2 preserved in $patchedSpecs", "xA2" in patchedSpecs)
     }
 
     @Test

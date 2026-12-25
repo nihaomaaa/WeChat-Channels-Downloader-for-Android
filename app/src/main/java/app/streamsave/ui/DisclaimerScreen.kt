@@ -1,18 +1,19 @@
 package app.streamsave.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -25,13 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import app.streamsave.ui.glass.GlassButtonStyle
 import app.streamsave.ui.glass.GlassIconBadge
 import app.streamsave.ui.glass.GlassText
 import app.streamsave.ui.glass.GlassTypography
 import app.streamsave.ui.glass.GroupedCard
-import app.streamsave.ui.glass.LiquidButton
+import app.streamsave.ui.glass.LiquidSubpageTopBar
 import app.streamsave.ui.glass.LocalGlassPalette
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 private data class DisclaimerSection(
     val title: String,
@@ -77,59 +79,56 @@ private val disclaimerSections = listOf(
 fun DisclaimerScreen(back: () -> Unit) {
     val palette = LocalGlassPalette.current
     BackHandler(onBack = back)
+    val subpageBackdrop = rememberLayerBackdrop()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("disclaimer_list")
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 140.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            LiquidButton(
-                text = "返回设置",
-                onClick = back,
-                style = GlassButtonStyle.SECONDARY,
-                icon = Icons.Rounded.ArrowBackIosNew,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                minHeight = 42.dp,
-            )
-        }
-        item {
-            GlassText(
-                text = "免责声明",
-                modifier = Modifier.padding(top = 6.dp),
-                style = GlassTypography.title1,
-                color = palette.onBackground,
-            )
-        }
-        items(disclaimerSections, key = { it.title }) { section ->
-            GroupedCard(contentPadding = PaddingValues(18.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    GlassIconBadge(
-                        icon = section.icon,
-                        tint = section.tintSelector(palette),
-                        size = 34.dp,
-                        iconSize = 18.dp,
-                    )
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(subpageBackdrop)
+                .background(palette.background)
+                .testTag("disclaimer_list")
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(top = 74.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(disclaimerSections, key = { it.title }) { section ->
+                GroupedCard(contentPadding = PaddingValues(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GlassIconBadge(
+                            icon = section.icon,
+                            tint = section.tintSelector(palette),
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            respectFilledPreference = true,
+                        )
+                        GlassText(
+                            text = section.title,
+                            style = GlassTypography.headline,
+                            color = palette.onSurface,
+                        )
+                    }
                     GlassText(
-                        text = section.title,
-                        style = GlassTypography.headline,
-                        color = palette.onSurface,
+                        text = section.body,
+                        style = GlassTypography.subheadline,
+                        color = palette.onSurfaceSecondary,
                     )
                 }
-                GlassText(
-                    text = section.body,
-                    style = GlassTypography.subheadline,
-                    color = palette.onSurfaceSecondary,
-                )
             }
         }
+
+        LiquidSubpageTopBar(
+            title = "免责声明",
+            onBack = back,
+            backdrop = subpageBackdrop,
+            backContentDescription = "返回设置",
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }

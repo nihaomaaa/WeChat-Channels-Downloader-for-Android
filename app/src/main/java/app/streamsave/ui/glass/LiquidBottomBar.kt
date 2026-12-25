@@ -3,9 +3,14 @@ package app.streamsave.ui.glass
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,8 +20,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -57,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import app.streamsave.data.LiquidGlassMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -85,6 +94,7 @@ private val LocalTabMagnifyScale = staticCompositionLocalOf { { 1f } }
  * GPU pipeline with bilalgursen/liquid-glass `GlassLens` spring dynamics (`SPRINGS.slide`,
  * `SPRINGS.drag`, `SPRINGS.press`, `TRAVEL_W = +12%`, `TRAVEL_H = +26%`, clear lens until within 6%
  * of destination, then settling smoothly back into the pill).
+ * Adapts cleanly across all 3 `LiquidGlassMode` tiers (`NONE`, `STANDARD`, `ULTRA`).
  */
 @Composable
 fun LiquidBottomBar(
@@ -96,6 +106,7 @@ fun LiquidBottomBar(
 ) {
     if (destinations.isEmpty()) return
     val palette = LocalGlassPalette.current
+    val glassMode = LocalLiquidGlassMode.current
     val haptic = LocalHapticFeedback.current
     val isLightTheme = !palette.dark
     val tabsCount = destinations.size
@@ -297,17 +308,36 @@ fun LiquidBottomBar(
             }
         }
 
-        // 1. Main Floating Liquid Glass Capsule Bar
-        Row(
-            modifier = Modifier
+        // 1. Main Floating Capsule Bar (adapts smoothly to NONE / STANDARD / ULTRA)
+        val barSurfaceModifier = if (glassMode == LiquidGlassMode.NONE) {
+            Modifier
+                .graphicsLayer {
+                    translationX = panelOffset
+                    val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1.15f)
+                    val scale = lerp(1f, 1f + 8f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(
+                    elevation = 16.dp,
+                    shape = GlassShapes.capsule,
+                    ambientColor = Color.Black.copy(alpha = if (isLightTheme) 0.12f else 0.48f),
+                    spotColor = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.50f),
+                )
+                .clip(GlassShapes.capsule)
+                .background(palette.card)
+                .border(0.75.dp, palette.cardBorder, GlassShapes.capsule)
+        } else {
+            val isUltra = glassMode == LiquidGlassMode.ULTRA
+            Modifier
                 .graphicsLayer { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
                     effects = {
-                        vibrancy()
-                        blur(10f.dp.toPx())
-                        lens(20f.dp.toPx(), 24f.dp.toPx())
+                        if (isUltra) vibrancy()
+                        blur((if (isUltra) 10f else 8f).dp.toPx())
+                        lens((if (isUltra) 20f else 14f).dp.toPx(), (if (isUltra) 24f else 18f).dp.toPx())
                     },
                     highlight = { Highlight.Default.copy(alpha = if (isLightTheme) 0.72f else 0.45f) },
                     shadow = {
@@ -326,103 +356,263 @@ fun LiquidBottomBar(
                     },
                     onDrawSurface = { drawRect(containerColor) },
                 )
-                .then(interactiveHighlight.modifier)
-                .then(interactiveHighlight.gestureModifier)
-                .then(barGestureModifier)
-                .height(64.dp)
-                .fillMaxWidth()
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabsContent(false)
         }
 
-        // 2. Hidden magnified (1.16×) vibrant accent layer captured ONLY for the lifted lens
-        CompositionLocalProvider(
-            LocalTabMagnifyScale provides { lerp(1f, 1.16f, dampedDragAnimation.pressProgress.coerceIn(0f, 1f)) },
-        ) {
-            Row(
-                modifier = Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
-                    .graphicsLayer { translationX = panelOffset }
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { Capsule() },
-                        effects = {
-                            val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                            vibrancy()
-                            blur(10f.dp.toPx())
-                            lens(20f.dp.toPx() * progress, 24f.dp.toPx() * progress)
-                        },
-                        highlight = {
-                            Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress.coerceIn(0f, 1f))
-                        },
-                        onDrawSurface = { drawRect(containerColor) },
-                    )
-                    .then(interactiveHighlight.modifier)
-                    .height(56.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabsContent(true)
-            }
-        }
-
-        // 3. Lifted Magnifying GlassLens (strictly centered at y = 0, pure GPU translationX + layerBlock!)
-        val combinedLensBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
         Box(
             modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .graphicsLayer {
-                    translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
-                }
-                .drawBackdrop(
-                    backdrop = combinedLensBackdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        lens(
-                            10f.dp.toPx() * progress,
-                            15f.dp.toPx() * progress,
-                            chromaticAberration = true,
+                .fillMaxWidth()
+                .height(64.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                modifier = barSurfaceModifier
+                    .then(interactiveHighlight.modifier)
+                    .then(interactiveHighlight.gestureModifier)
+                    .then(barGestureModifier)
+                    .height(64.dp)
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabsContent(false)
+            }
+
+            if (glassMode == LiquidGlassMode.NONE) {
+                // Clean solid spring-sliding pill indicator (zero refraction shader)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer {
+                            translationX =
+                                if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                                else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                            val p = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                            scaleX = lerp(1f, 1.05f, p)
+                            scaleY = lerp(1f, 1.07f, p)
+                        }
+                        .clip(GlassShapes.capsule)
+                        .background(
+                            if (isLightTheme) palette.primary.copy(alpha = 0.12f)
+                            else palette.primary.copy(alpha = 0.20f),
                         )
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        Highlight.Default.copy(alpha = progress)
-                    },
-                    shadow = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        Shadow(
-                            radius = 16.dp,
-                            offset = DpOffset(0.dp, 6.dp),
-                            alpha = progress * if (isLightTheme) 0.14f else 0.40f,
-                        )
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        InnerShadow(radius = 8.dp * progress, alpha = progress * 0.6f)
-                    },
-                    layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                    },
-                    onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
-                        drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.08f * (1f - progress))
-                            else Color.White.copy(alpha = 0.14f * (1f - progress)),
-                        )
-                    },
+                        .height(56.dp)
+                        .fillMaxWidth(1f / tabsCount),
                 )
-                .height(56.dp)
-                .fillMaxWidth(1f / tabsCount),
+            } else {
+                val isUltra = glassMode == LiquidGlassMode.ULTRA
+                // 2. Hidden magnified (1.16×) vibrant accent layer captured ONLY for Ultra lifted lens
+                if (isUltra) {
+                    CompositionLocalProvider(
+                        LocalTabMagnifyScale provides { lerp(1f, 1.16f, dampedDragAnimation.pressProgress.coerceIn(0f, 1f)) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clearAndSetSemantics {}
+                                .alpha(0f)
+                                .layerBackdrop(tabsBackdrop)
+                                .graphicsLayer { translationX = panelOffset }
+                                .drawBackdrop(
+                                    backdrop = backdrop,
+                                    shape = { Capsule() },
+                                    effects = {
+                                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                        vibrancy()
+                                        blur(10f.dp.toPx())
+                                        lens(20f.dp.toPx() * progress, 24f.dp.toPx() * progress)
+                                    },
+                                    highlight = {
+                                        Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress.coerceIn(0f, 1f))
+                                    },
+                                    onDrawSurface = { drawRect(containerColor) },
+                                )
+                                .then(interactiveHighlight.modifier)
+                                .height(56.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            tabsContent(true)
+                        }
+                    }
+                }
+
+                // 3. Lifted Magnifying GlassLens (STANDARD omits chromatic aberration & second lens warp)
+                val lensBackdrop = if (isUltra) rememberCombinedBackdrop(backdrop, tabsBackdrop) else backdrop
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer {
+                            translationX =
+                                if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                                else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                        }
+                        .drawBackdrop(
+                            backdrop = lensBackdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                lens(
+                                    (if (isUltra) 10f else 7f).dp.toPx() * progress,
+                                    (if (isUltra) 15f else 11f).dp.toPx() * progress,
+                                    chromaticAberration = isUltra,
+                                )
+                            },
+                            highlight = {
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                Highlight.Default.copy(alpha = progress)
+                            },
+                            shadow = {
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                Shadow(
+                                    radius = 16.dp,
+                                    offset = DpOffset(0.dp, 6.dp),
+                                    alpha = progress * if (isLightTheme) 0.14f else 0.40f,
+                                )
+                            },
+                            innerShadow = {
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                InnerShadow(radius = 8.dp * progress, alpha = progress * 0.6f)
+                            },
+                            layerBlock = {
+                                scaleX = dampedDragAnimation.scaleX
+                                scaleY = dampedDragAnimation.scaleY
+                            },
+                            onDrawSurface = {
+                                val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                                drawRect(
+                                    if (isLightTheme) Color.Black.copy(alpha = 0.08f * (1f - progress))
+                                    else Color.White.copy(alpha = 0.14f * (1f - progress)),
+                                )
+                            },
+                        )
+                        .height(56.dp)
+                        .fillMaxWidth(1f / tabsCount),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Fixed Docked Bottom Bar (`底栏 = 固定`), anchored flush to the bottom edge with a smooth
+ * bilalgursen-spring pill indicator (`64×32dp` capsule) and tactile press feedback.
+ */
+@Composable
+fun LiquidDockedBottomBar(
+    destinations: List<DockDestination>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (destinations.isEmpty()) return
+    val palette = LocalGlassPalette.current
+    val haptic = LocalHapticFeedback.current
+    val clampedSelected = selectedIndex.coerceIn(0, destinations.size - 1)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(palette.card)
+            .testTag("liquid_navigation"),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.6.dp)
+                .background(palette.divider),
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(68.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            destinations.forEachIndexed { idx, dest ->
+                val isSelected = idx == clampedSelected
+                val pillScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0.35f,
+                    animationSpec = SpringConfig.Slide.toComposeSpring(0.002f),
+                    label = "dock_pill_scale_$idx",
+                )
+                val pillAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = tween(220, easing = LiquidGlassEasings.OutQuint),
+                    label = "dock_pill_alpha_$idx",
+                )
+                val iconColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.primary else palette.onSurfaceSecondary,
+                    animationSpec = tween(220, easing = LiquidGlassEasings.OutQuint),
+                    label = "dock_icon_$idx",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.onSurface else palette.onSurfaceSecondary,
+                    animationSpec = tween(220, easing = LiquidGlassEasings.OutQuint),
+                    label = "dock_label_$idx",
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .tactilePress(pressedScale = 0.94f)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = isSelected
+                            onClick {
+                                if (idx != clampedSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(idx)
+                                }
+                                true
+                            }
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            if (idx != clampedSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = pillScale
+                                    alpha = pillAlpha
+                                }
+                                .clip(GlassShapes.capsule)
+                                .background(
+                                    palette.primary.copy(alpha = if (palette.dark) 0.22f else 0.14f),
+                                ),
+                        )
+                        GlassIcon(
+                            imageVector = dest.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(23.dp),
+                            tint = iconColor,
+                        )
+                    }
+                    GlassText(
+                        text = dest.label,
+                        style = GlassTypography.tabLabel,
+                        color = labelColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }

@@ -10,6 +10,7 @@ data class VideoOption(
     val sizeBytes: Long = -1L,
     val kind: MediaKind = MediaKind.VIDEO,
     val requiresAudioExtract: Boolean = false,
+    val prefixId: String = "",
 )
 
 data class VideoInfo(
@@ -42,6 +43,7 @@ data class VideoInfo(
                     label = qualityLabel.ifBlank { "原画" },
                     detail = "默认画质",
                     url = videoUrl,
+                    prefixId = prefixId,
                 ),
             )
             else -> emptyList()
@@ -58,12 +60,14 @@ data class VideoInfo(
                 sizeBytes = -1L,
                 kind = MediaKind.AUDIO,
                 requiresAudioExtract = true,
+                prefixId = smallest.prefixId,
             )
         }
 
     /** Builds a concrete download target VideoInfo for the user's chosen quality or audio option. */
     fun selectOption(option: VideoOption): VideoInfo = copy(
         videoUrl = option.url,
+        prefixId = option.prefixId,
         qualityLabel = option.label,
         mediaKind = option.kind,
         extractAudio = option.requiresAudioExtract,

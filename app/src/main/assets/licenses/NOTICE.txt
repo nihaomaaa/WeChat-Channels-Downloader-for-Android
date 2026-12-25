@@ -11,6 +11,6 @@ Source repositories and component versions are listed in the accompanying THIRD_
 
 Backdrop / AndroidLiquidGlass and Shapes - Copyright Kyant, Apache License 2.0.
 See Backdrop-Apache-2.0.txt.
-Optical design inspired by bilalgursen/liquid-glass (MIT) and motion physics inspired by FlClash / prism_ui.
+Optical and motion design strictly follows bilalgursen/liquid-glass (MIT); theme settings structure inspired by FlClash / prism_ui (GPL-3.0, no code copied).
 jsoup - historical dependency in version 1.1, removed in 1.2. Its retained MIT attribution is in jsoup-MIT.txt.
 desugar_jdk_libs - Google and OpenJDK contributors; see desugar-LICENSE.txt.

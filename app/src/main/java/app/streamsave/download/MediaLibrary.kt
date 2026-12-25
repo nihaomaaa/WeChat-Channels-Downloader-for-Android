@@ -20,6 +20,18 @@ import java.nio.ByteBuffer
 
 data class VideoMetadata(val duration: Long, val width: Int, val height: Int)
 
+data class DetailedMediaMetadata(
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val videoMime: String,
+    val colorTransfer: Int = -1,
+    val colorStandard: Int = -1,
+    val colorRange: Int = -1,
+    val hasAudio: Boolean = false,
+    val audioMime: String = "",
+)
+
 class MediaLibrary(
     private val context: Context,
     private val customTreeUriProvider: () -> String = { "" },
@@ -48,6 +60,86 @@ class MediaLibrary(
             extractor.release()
         }
     }
+
+    fun inspectDetailed(file: File): DetailedMediaMetadata {
+        verifyFtyp(file, "响应不是标准 MP4，已阻止保存无效文件")
+        return extractDetailedMetadata { extractor ->
+            extractor.setDataSource(file.absolutePath)
+        }
+    }
+
+    fun inspectDetailed(uri: Uri): DetailedMediaMetadata {
+        verifyFtyp(uri, "响应不是标准 MP4，已阻止保存无效文件")
+        return extractDetailedMetadata { extractor ->
+            extractor.setDataSource(context, uri, null)
+        }
+    }
+
+    private fun extractDetailedMetadata(configure: (MediaExtractor) -> Unit): DetailedMediaMetadata {
+        val extractor = MediaExtractor()
+        try {
+            configure(extractor)
+            var videoMime = ""
+            var width = 0
+            var height = 0
+            var videoDurationMs = 0L
+            var colorTransfer = -1
+            var colorStandard = -1
+            var colorRange = -1
+            var hasAudio = false
+            var audioMime = ""
+            var audioDurationMs = 0L
+
+            for (i in 0 until extractor.trackCount) {
+                val track = extractor.getTrackFormat(i)
+                val mime = track.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("video/") && videoMime.isEmpty()) {
+                    videoMime = mime
+                    width = track.optInt(MediaFormat.KEY_WIDTH, 0)
+                    height = track.optInt(MediaFormat.KEY_HEIGHT, 0)
+                    videoDurationMs = if (track.containsKey(MediaFormat.KEY_DURATION)) {
+                        track.getLong(MediaFormat.KEY_DURATION) / 1000L
+                    } else {
+                        0L
+                    }
+                    colorTransfer = track.optInt(MediaFormat.KEY_COLOR_TRANSFER, -1)
+                    colorStandard = track.optInt(MediaFormat.KEY_COLOR_STANDARD, -1)
+                    colorRange = track.optInt(MediaFormat.KEY_COLOR_RANGE, -1)
+                } else if (mime.startsWith("audio/") && !hasAudio) {
+                    hasAudio = true
+                    audioMime = mime
+                    audioDurationMs = if (track.containsKey(MediaFormat.KEY_DURATION)) {
+                        track.getLong(MediaFormat.KEY_DURATION) / 1000L
+                    } else {
+                        0L
+                    }
+                }
+            }
+
+            if (videoMime.isEmpty()) {
+                throw IOException("下载文件没有可播放的视频轨道")
+            }
+
+            return DetailedMediaMetadata(
+                durationMs = if (videoDurationMs > 0L) videoDurationMs else audioDurationMs,
+                width = width,
+                height = height,
+                videoMime = videoMime,
+                colorTransfer = colorTransfer,
+                colorStandard = colorStandard,
+                colorRange = colorRange,
+                hasAudio = hasAudio,
+                audioMime = audioMime,
+            )
+        } catch (e: IllegalArgumentException) {
+            throw IOException("MP4 文件损坏或格式不支持", e)
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun MediaFormat.optInt(key: String, default: Int = -1): Int =
+        if (containsKey(key)) getInteger(key) else default
 
     fun inspectAudio(file: File): VideoMetadata {
         verifyFtyp(file, "响应不是标准 M4A/MP4 音频，已阻止保存无效文件")
@@ -139,11 +231,24 @@ class MediaLibrary(
     }
 
     private fun verifyFtyp(file: File, errorMsg: String) {
-        file.inputStream().use {
-            val bytes = ByteArray(12)
-            if (it.read(bytes) != 12 || String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") {
-                throw IOException(errorMsg)
-            }
+        file.inputStream().use { verifyFtypStream(it, errorMsg) }
+    }
+
+    private fun verifyFtyp(uri: Uri, errorMsg: String) {
+        val stream = resolver.openInputStream(uri) ?: throw IOException(errorMsg)
+        stream.use { verifyFtypStream(it, errorMsg) }
+    }
+
+    private fun verifyFtypStream(input: java.io.InputStream, errorMsg: String) {
+        val bytes = ByteArray(12)
+        var read = 0
+        while (read < bytes.size) {
+            val n = input.read(bytes, read, bytes.size - read)
+            if (n < 0) break
+            read += n
+        }
+        if (read != 12 || String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") {
+            throw IOException(errorMsg)
         }
     }
 

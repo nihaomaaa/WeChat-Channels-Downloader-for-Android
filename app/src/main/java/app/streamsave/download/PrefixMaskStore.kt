@@ -13,10 +13,15 @@ class PrefixMaskStore(private val directory: File) {
         if (encoded.isEmpty()) return ""
         if (encoded.length > 700000) throw IOException("文件头数据过大")
         val bytes = try { Base64.getDecoder().decode(encoded) } catch (_: IllegalArgumentException) { throw IOException("文件头数据无效") }
+        return putBytes(bytes)
+    }
+
+    fun putBytes(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
         if (bytes.size > 512 * 1024) throw IOException("文件头数据过大")
         val id = hash(bytes)
         directory.mkdirs()
-        val temp = File(directory, id + ".tmp")
+        val temp = File(directory, "$id.tmp")
         temp.writeBytes(bytes)
         Files.move(temp.toPath(), file(id).toPath(), StandardCopyOption.REPLACE_EXISTING)
         return id

@@ -10,14 +10,20 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.streamsave.data.LiquidGlassMode
+import app.streamsave.data.ThemeColorStyle
+import app.streamsave.data.ThemeDefaults
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.shapes.Capsule
@@ -27,6 +33,7 @@ import com.kyant.shapes.RoundedRectangle
 @Immutable
 data class GlassColorPalette(
     val dark: Boolean,
+    val pureBlack: Boolean,
     val background: Color,
     val card: Color,
     val cardBorder: Color,
@@ -36,6 +43,8 @@ data class GlassColorPalette(
     val segmentThumb: Color,
     val primary: Color,
     val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
     val destructive: Color,
     val onDestructive: Color,
     val success: Color,
@@ -48,56 +57,21 @@ data class GlassColorPalette(
     val scrim: Color,
     val dockSurface: Color,
     val modalSurface: Color,
+    val glyphFills: GlyphFills,
 )
 
-val LightGlassPalette = GlassColorPalette(
+val LightGlassPalette: GlassColorPalette = HctColorEngine.buildPalette(
     dark = false,
-    background = Color(0xFFF2F2F7),
-    card = Color(0xFFFFFFFF),
-    cardBorder = Color(0x0D000000),
-    inputFill = Color(0xFFF2F2F7),
-    secondaryFill = Color(0xFFE9E9EE),
-    trackFill = Color(0xFFE5E5EA),
-    segmentThumb = Color(0xFFFFFFFF),
-    primary = Color(0xFF0088FF),
-    onPrimary = Color(0xFFFFFFFF),
-    destructive = Color(0xFFFF383C),
-    onDestructive = Color(0xFFFFFFFF),
-    success = Color(0xFF34C759),
-    warning = Color(0xFFFF9500),
-    onBackground = Color(0xFF000000),
-    onSurface = Color(0xFF1C1C1E),
-    onSurfaceSecondary = Color(0xFF6C6C70),
-    onSurfaceTertiary = Color(0xFF8E8E93),
-    divider = Color(0x18000000),
-    scrim = Color(0x4D000000),
-    dockSurface = Color(0x9EF9F9FB),
-    modalSurface = Color(0xB8FAFAFC),
+    pureBlack = false,
+    seedArgb = ThemeDefaults.DEFAULT_PRIMARY_COLOR,
+    style = ThemeColorStyle.VIVID,
 )
 
-val DarkGlassPalette = GlassColorPalette(
+val DarkGlassPalette: GlassColorPalette = HctColorEngine.buildPalette(
     dark = true,
-    background = Color(0xFF000000),
-    card = Color(0xFF1C1C1E),
-    cardBorder = Color(0x18FFFFFF),
-    inputFill = Color(0xFF2C2C2E),
-    secondaryFill = Color(0xFF2C2C2E),
-    trackFill = Color(0xFF2C2C2E),
-    segmentThumb = Color(0xFF48484A),
-    primary = Color(0xFF0091FF),
-    onPrimary = Color(0xFFFFFFFF),
-    destructive = Color(0xFFFF4245),
-    onDestructive = Color(0xFFFFFFFF),
-    success = Color(0xFF30D158),
-    warning = Color(0xFFFF9F0A),
-    onBackground = Color(0xFFFFFFFF),
-    onSurface = Color(0xFFF2F2F7),
-    onSurfaceSecondary = Color(0xFF98989F),
-    onSurfaceTertiary = Color(0xFF636366),
-    divider = Color(0x22FFFFFF),
-    scrim = Color(0x88000000),
-    dockSurface = Color(0x8A1A1A1E),
-    modalSurface = Color(0xA81C1C1E),
+    pureBlack = true,
+    seedArgb = ThemeDefaults.DEFAULT_PRIMARY_COLOR,
+    style = ThemeColorStyle.VIVID,
 )
 
 object GlassShapes {
@@ -131,6 +105,9 @@ data class PopoverOverlaySpec(
     val triggerLabel: String,
     val triggerDotColor: Color?,
     val items: List<PopoverMenuItem>,
+    val alignEnd: Boolean = false,
+    val minWidthDp: Dp = 268.dp,
+    val maxWidthDp: Dp = 324.dp,
     val onDismiss: () -> Unit,
 )
 
@@ -160,16 +137,18 @@ class GlassOverlayHostState {
 }
 
 /**
- * Non-static CompositionLocal so animated Light <-> Dark theme transitions smoothly update
- * ONLY color readers at 120fps without invalidating or resetting scroll/backdrop state!
+ * Non-static CompositionLocals so animated theme/style/color/glass changes smoothly update
+ * ONLY readers at 120fps without invalidating or resetting scroll/backdrop state!
  */
 val LocalGlassPalette = compositionLocalOf { LightGlassPalette }
+val LocalLiquidGlassMode = compositionLocalOf { LiquidGlassMode.ULTRA }
+val LocalFilledListIcons = compositionLocalOf { true }
+val LocalGlassFontFamily = compositionLocalOf<FontFamily> { FontFamily.Default }
 val LocalPageBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 val LocalGlassOverlayHost = staticCompositionLocalOf<GlassOverlayHostState?> { null }
 
 @Composable
-private fun rememberAnimatedPalette(dark: Boolean): GlassColorPalette {
-    val target = if (dark) DarkGlassPalette else LightGlassPalette
+private fun rememberAnimatedPalette(target: GlassColorPalette): GlassColorPalette {
     val spec = tween<Color>(durationMillis = 280, easing = LiquidGlassEasings.OutQuint)
     val background by animateColorAsState(target.background, spec, label = "theme_bg")
     val card by animateColorAsState(target.card, spec, label = "theme_card")
@@ -179,6 +158,9 @@ private fun rememberAnimatedPalette(dark: Boolean): GlassColorPalette {
     val trackFill by animateColorAsState(target.trackFill, spec, label = "theme_track")
     val segmentThumb by animateColorAsState(target.segmentThumb, spec, label = "theme_thumb")
     val primary by animateColorAsState(target.primary, spec, label = "theme_primary")
+    val onPrimary by animateColorAsState(target.onPrimary, spec, label = "theme_on_primary")
+    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "theme_primary_c")
+    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec, label = "theme_on_primary_c")
     val destructive by animateColorAsState(target.destructive, spec, label = "theme_destructive")
     val success by animateColorAsState(target.success, spec, label = "theme_success")
     val warning by animateColorAsState(target.warning, spec, label = "theme_warning")
@@ -191,8 +173,18 @@ private fun rememberAnimatedPalette(dark: Boolean): GlassColorPalette {
     val dockSurface by animateColorAsState(target.dockSurface, spec, label = "theme_dock")
     val modalSurface by animateColorAsState(target.modalSurface, spec, label = "theme_modal")
 
+    val connBg by animateColorAsState(target.glyphFills.connection.container, spec, label = "glyph_conn_bg")
+    val connFg by animateColorAsState(target.glyphFills.connection.content, spec, label = "glyph_conn_fg")
+    val dataBg by animateColorAsState(target.glyphFills.data.container, spec, label = "glyph_data_bg")
+    val dataFg by animateColorAsState(target.glyphFills.data.content, spec, label = "glyph_data_fg")
+    val setBg by animateColorAsState(target.glyphFills.settings.container, spec, label = "glyph_set_bg")
+    val setFg by animateColorAsState(target.glyphFills.settings.content, spec, label = "glyph_set_fg")
+    val sysBg by animateColorAsState(target.glyphFills.system.container, spec, label = "glyph_sys_bg")
+    val sysFg by animateColorAsState(target.glyphFills.system.content, spec, label = "glyph_sys_fg")
+
     return GlassColorPalette(
-        dark = dark,
+        dark = target.dark,
+        pureBlack = target.pureBlack,
         background = background,
         card = card,
         cardBorder = cardBorder,
@@ -201,7 +193,9 @@ private fun rememberAnimatedPalette(dark: Boolean): GlassColorPalette {
         trackFill = trackFill,
         segmentThumb = segmentThumb,
         primary = primary,
-        onPrimary = target.onPrimary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
         destructive = destructive,
         onDestructive = target.onDestructive,
         success = success,
@@ -214,19 +208,42 @@ private fun rememberAnimatedPalette(dark: Boolean): GlassColorPalette {
         scrim = scrim,
         dockSurface = dockSurface,
         modalSurface = modalSurface,
+        glyphFills = GlyphFills(
+            connection = GlyphFillPair(connBg, connFg),
+            data = GlyphFillPair(dataBg, dataFg),
+            settings = GlyphFillPair(setBg, setFg),
+            system = GlyphFillPair(sysBg, sysFg),
+        ),
     )
 }
 
 @Composable
 fun LiquidGlassTheme(
     dark: Boolean,
+    pureBlack: Boolean = false,
+    seedColorArgb: Int = ThemeDefaults.DEFAULT_PRIMARY_COLOR,
+    colorStyle: ThemeColorStyle = ThemeDefaults.DEFAULT_COLOR_STYLE,
+    glassMode: LiquidGlassMode = LiquidGlassMode.ULTRA,
+    filledListIcons: Boolean = true,
+    fontFamily: FontFamily = FontFamily.Default,
     pageBackdrop: Backdrop = emptyBackdrop(),
     overlayHost: GlassOverlayHostState? = null,
     content: @Composable () -> Unit,
 ) {
-    val palette = rememberAnimatedPalette(dark)
+    val targetPalette = remember(dark, pureBlack, seedColorArgb, colorStyle) {
+        HctColorEngine.buildPalette(
+            dark = dark,
+            pureBlack = pureBlack,
+            seedArgb = seedColorArgb,
+            style = colorStyle,
+        )
+    }
+    val palette = rememberAnimatedPalette(targetPalette)
     CompositionLocalProvider(
         LocalGlassPalette provides palette,
+        LocalLiquidGlassMode provides glassMode,
+        LocalFilledListIcons provides filledListIcons,
+        LocalGlassFontFamily provides fontFamily,
         LocalPageBackdrop provides pageBackdrop,
         LocalGlassOverlayHost provides overlayHost,
         content = content,

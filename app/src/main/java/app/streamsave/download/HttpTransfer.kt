@@ -66,20 +66,30 @@ class HttpTransfer(private val client: OkHttpClient) {
                     out.seek(offset)
                     var done = offset
                     var reported = 0L
+                    var hasReported = false
                     val buffer = ByteArray(64 * 1024)
                     body.byteStream().use { stream ->
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val count = stream.read(buffer)
                             if (count < 0) break
-                            for (i in 0 until minOf(count, (prefix.size.toLong() - done).coerceAtLeast(0).toInt())) {
-                                buffer[i] = (buffer[i].toInt() xor prefix[done.toInt() + i].toInt()).toByte()
+                            val remainingPrefix = (prefix.size.toLong() - done).coerceAtLeast(0L).toInt()
+                            val xorCount = minOf(count, remainingPrefix)
+                            if (xorCount > 0) {
+                                val base = done.toInt()
+                                for (i in 0 until xorCount) {
+                                    buffer[i] = (buffer[i].toInt() xor prefix[base + i].toInt()).toByte()
+                                }
                             }
                             out.write(buffer, 0, count)
                             done += count
                             if (total > 0 && done > total) throw IOException("视频长度与服务器声明不符")
                             val now = System.nanoTime()
-                            if (now - reported > 500_000_000) { progress(done, total, validator); reported = now }
+                            if (!hasReported || now - reported >= 500_000_000L) {
+                                progress(done, total, validator)
+                                reported = now
+                                hasReported = true
+                            }
                         }
                     }
                     if (total >= 0 && done != total) throw IOException("视频传输中断，可点击重试继续下载")

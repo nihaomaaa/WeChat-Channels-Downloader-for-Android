@@ -25,14 +25,16 @@ class AppGraph(context: Context) {
     val httpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .followSslRedirects(false).build()
     val tencentSession = TencentSession(context)
+    private val prefixMasks = PrefixMaskStore(java.io.File(context.filesDir, "media-prefixes"))
     val localResolver = LocalTencentResolver(httpClient.newBuilder().callTimeout(25, TimeUnit.SECONDS).build(),
         tencentSession::credentials, tencentSession::accepted, tencentSession::rejected,
-        ResolvedVideoCache(java.io.File(context.filesDir, "local-resolved-videos.json")))
+        ResolvedVideoCache(java.io.File(context.filesDir, "local-resolved-videos.json")),
+        prefixMasks)
     private val websiteResolver: app.streamsave.parser.VideoResolver = app.streamsave.parser.MiuiSiteResolver(
         app.streamsave.parser.MiuiSiteClient(context.applicationContext)::request,
-        PrefixMaskStore(java.io.File(context.filesDir, "media-prefixes")),
+        prefixMasks,
         ResolvedVideoCache(java.io.File(context.filesDir, "site-resolved-videos.json")),
-        LocalTencentResolver(httpClient, { null }),
+        LocalTencentResolver(httpClient, { null }, masks = prefixMasks),
         httpClient)
     val resolver = app.streamsave.parser.ResolverRouter(preferences.state.value.resolver, websiteResolver, localResolver,
         app.streamsave.parser.WebsiteProbe(httpClient)::check)

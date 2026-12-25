@@ -1,6 +1,6 @@
-# 1.5 当前维护入口
+# V2.2 当前维护入口
 
-当前入口为 ResolverRouter：默认选下载网站，网站打不开时临时使用 LocalTencentResolver；用户可在设置中手动选元宝。Preferences 持久化用户选择，WebsiteProbe 检测可用性。元宝需要本机腾讯会话，不需要自建服务。文件头处理仍为 PrefixMaskStore + HttpTransfer。详见 RESOLVER.md；界面见 DESIGN.md。以下版本编号说明历史演变，签名步骤仍适用。
+当前入口为 ResolverRouter：默认选下载网站，网站打不开时临时使用 LocalTencentResolver；用户可在设置中手动选元宝。Preferences 持久化主题（模式、纯黑、主题色与 HCT 配色风格、悬浮/固定底栏、选项卡动画、三档液态玻璃、列表填充图标、字体、文本缩放）与解析选择，WebsiteProbe 检测可用性。元宝需要本机腾讯会话，不需要自建服务；`TencentStreamSpecs.patchBasedata` 通过 `field 1: 3 -> 2` 解锁上传者原画。文件头处理为 `Isaac64Cipher` + `PrefixMaskStore` + `HttpTransfer`。详见 `docs/RESOLVER.md`；界面与主题规范见 `docs/DESIGN.md`。以下签名与后台策略说明继续适用。
 
 # 维护与发布
 
@@ -8,7 +8,7 @@
 
 从 `MainActivity → MainViewModel → VideoResolver / TransferScheduler` 开始。AppGraph 是一个简单的构造器组合，不使用 DI 框架。UI 不直接调用解析服务，也不持有下载协程。解析契约是 `VideoInfo`；加入新解析方式应替换 `VideoResolver`，不要修改 MediaStore 或下载页面。
 
-使用真实 Miuix 0.8.8 组件和颜色系统。`GlassNavigation.kt` 与 `ui/liquid/` 使用 Kyant AndroidLiquidGlass 1.0.6 的 Apache-2.0 示例和 Backdrop 渲染库，它也是 Miuix 液态玻璃示例所引用的上游。API 33+ 使用 RuntimeShader 实现真实背景透镜、色散、弹性拖动；低版本使用库的兼容降级。修改时保留 UPSTREAM.md 和许可证，不能只换成半透明胶囊。根节点提供 LocalContentColor，避免深色文字变黑。InstallerX-Revived 是视觉参考，未复制其 GPL 代码。
+V2.0 起已完全移除 Miuix，全站采用纯 Jetpack Compose + `Kyant0/AndroidLiquidGlass` (`backdrop:1.0.6`) + `Kyant0/Shapes` (`1.2.0`)，交互弹簧与光学规范遵循 `bilalgursen/liquid-glass`（MIT）。API 33+ 开启实时 GPU 折射，低版本平滑降级。`ui/glass/HctColorEngine.kt` 实现纯 Kotlin HCT 动态色彩引擎，所有二级页使用独立无环 `subpageBackdrop` 以防 HWUI 循环引用。`chen08209/prism_ui` 与 `InstallerX-Revived` 仅作功能结构与视觉参考，未复制其代码。
 
 ## 数据和状态
 

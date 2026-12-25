@@ -10,8 +10,8 @@ android {
         applicationId = "app.streamsave"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "V2.1"
+        versionCode = 22
+        versionName = "V2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -41,7 +41,7 @@ android {
     packaging { resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1") }
 }
 base {
-    archivesName.set("WeChat-Channels-Downloader-V2.1")
+    archivesName.set("WeChat-Channels-Downloader-V2.2")
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {

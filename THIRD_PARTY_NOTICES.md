@@ -6,7 +6,10 @@ The application's own source is MIT licensed. Dependencies retain their own lice
 | --- | --- | --- |
 | Backdrop 1.0.6 | Apache-2.0, Copyright Kyant | https://github.com/Kyant0/AndroidLiquidGlass/tree/1.0.6 |
 | Shapes 1.2.0 | Apache-2.0 | https://github.com/Kyant0/Shapes |
-| liquid-glass (optical reference) | MIT, Copyright Bilal Abdullah Gürşen | https://github.com/bilalgursen/liquid-glass |
+| liquid-glass (optical & spring reference) | MIT, Copyright Bilal Abdullah Gürşen | https://github.com/bilalgursen/liquid-glass |
+| prism_ui & FlClash (theme feature layout & HCT style reference; no code copied) | GPL-3.0 | https://github.com/chen08209/prism_ui |
+| WeKit (basedata compatibility research reference; no code copied) | GPL-3.0 | https://github.com/Ujhhgtg/WeKit |
+| wx_channels_download (protocol & ISAAC64 vector reference; no server/code copied) | MIT (with Commons Clause) | https://github.com/ltaoo/wx_channels_download |
 | Miuix 0.8.8 (historical; removed in 2.0.0) | Apache-2.0 | https://github.com/compose-miuix-ui/miuix/tree/v0.8.8 |
 | jsoup 1.23.2 (historical 1.1 only; removed from 1.2) | MIT | https://github.com/jhy/jsoup/tree/jsoup-1.23.2 |
 | desugar_jdk_libs 2.1.5 | Apache-2.0 / GPLv2 with Classpath Exception (OpenJDK-derived portions) | https://github.com/google/desugar_jdk_libs |
@@ -21,12 +24,11 @@ The application's own source is MIT licensed. Dependencies retain their own lice
 
 An Apache-2.0 license copy is included in `app/src/main/assets/licenses/Apache-2.0.txt` and packaged into the APK. Runtime third-party attribution is packaged as `assets/licenses/NOTICE.txt`. The list above includes primary direct dependencies and the Okio runtime dependency; inspect Gradle's dependency report for the complete resolved graph.
 
-Protocol research: ltaoo/wx_channels_download is MIT with Commons Clause; its source, worker, decryptor and credentials were not incorporated. Version 1.2 provided a private-server adapter; version 1.3 independently implements the Tencent protocol inside Android and opens official Tencent pages for the user to log in. The 1.2 server remains archived, not required by the app. No upstream identity constants or server source were copied. Token/eid Tencent preview links remain supported. Do not casually copy future upstream code without reviewing its license. InstallerX-Revived and other app screenshots/navigation patterns were design references only; their code is not distributed here. This project is not affiliated with Tencent, Xiaomi, Miuix or those upstream applications.
+Protocol & design research:
+- `ltaoo/wx_channels_download` and `Ujhhgtg/WeKit` were referenced solely for protocol research (such as `basedata` protobuf field behavior and standard ISAAC-64 test vectors). Their source code, servers, Xposed hooks, and credentials were not copied or incorporated.
+- `chen08209/prism_ui` and `InstallerX-Revived` were visual/feature-organization references only; all Jetpack Compose UI components, HCT color math, and Liquid Glass physics in this repository are independently written in Kotlin following `bilalgursen/liquid-glass` and `Kyant0/AndroidLiquidGlass`.
+- This project is not affiliated with Tencent, Apple, Xiaomi, or any referenced upstream project.
 
-The adapted liquid navigation files retain their upstream attribution; see ui/liquid/UPSTREAM.md. Full Backdrop Apache-2.0 and jsoup MIT texts are included in APK assets/licenses. Review upstream licenses before changing vendored code.
-
-Private deployment tools (not bundled in the APK): Node.js (https://github.com/nodejs/node, MIT and bundled third-party licenses), Caddy (https://github.com/caddyserver/caddy, Apache-2.0), Cloudflare Workers SDK (https://github.com/cloudflare/workers-sdk, Apache-2.0/MIT by package). These are linked from the in-app credits alongside all direct Android dependencies, build/test tools and actual design/protocol references.
-
-## sph.miuistore.com (1.4 external service)
+## sph.miuistore.com (external service)
 
 User-selected online resolver; not an open-source dependency and not operated by this app. Its current public browser scripts execute from its own origin and are not redistributed in this repository. Response format and prefix processing were independently implemented.

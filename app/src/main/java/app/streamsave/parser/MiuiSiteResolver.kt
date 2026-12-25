@@ -21,8 +21,12 @@ class MiuiSiteResolver(
         val link = ShareLink.extract(source) ?: throw ResolveException("没有找到有效的视频号分享链接")
         if (link.toHttpUrl().host == "channels.weixin.qq.com") return@withContext preview.resolve(link)
         mutex.withLock {
-            cache.useScope("miui-site-v2")
-            cache.get(link)?.takeIf { masks.exists(it.prefixId) }?.let { return@withLock it }
+            cache.useScope("miui-site-v3")
+            cache.get(link)?.takeIf { cached ->
+                masks.exists(cached.prefixId) &&
+                    cached.options.all { masks.exists(it.prefixId) } &&
+                    (cached.audioOption == null || masks.exists(cached.audioOption.prefixId))
+            }?.let { return@withLock it }
             val json = request(link.toHttpUrl().pathSegments.last() + "##1")
             val parsed = parse(json, link, masks)
             val reportedSize = json.optJSONObject("media")?.optLong("file_size", -1L) ?: -1L
@@ -35,6 +39,7 @@ class MiuiSiteResolver(
                     client = client,
                     prefixMask = maskBytes,
                     reportedOriginalSize = reportedSize,
+                    masks = masks,
                 )
             }
             val extraDeferred = async {
